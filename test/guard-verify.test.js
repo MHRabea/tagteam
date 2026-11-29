@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { makeRepo } from './helpers.js';
 import * as store from '../src/store.js';
 import { capture, contextPack } from '../src/handoff.js';
-import { targetPath, blockingRule, setGuard, guardEnabled } from '../src/guard.js';
+import { targetPath, blockingRule, setGuard, guardEnabled, denyMessage } from '../src/guard.js';
 import { compare, runTests, recordVerification, readVerification, shellFor } from '../src/verify.js';
 import { installClaude, HOOKS } from '../src/install.js';
 
@@ -65,7 +65,11 @@ test('guard hook: exit 2 with the reason for a protected file, 0 otherwise, neve
   assert.equal(hook(root, 'Write', { file_path: path.join(root, 'config', 'x.json') }).status, 0, 'warn-only');
   assert.equal(cli(root, ['guard', '--hook'], 'not json').status, 0);
   assert.equal(cli(root, ['guard', '--hook'], '').status, 0);
-  assert.equal(cli(root, ['guard', 'off']).status, 0);
+  const off = cli(root, ['guard', 'off']);
+  assert.equal(off.status, 1, 'an agent (no terminal) cannot switch the guard off');
+  assert.match(off.stderr, /only works in your own terminal/);
+  assert.equal(guardEnabled(root), true);
+  setGuard(root, false); // what the user's own terminal does
   assert.equal(hook(root, 'Edit', { file_path: path.join(root, 'LICENSE') }).status, 0, 'guard off');
   assert.match(cli(root, ['guard', 'on']).stdout, /Guard: on\. 2 blocking path rule\(s\), 1 warn-only/);
 });
@@ -163,4 +167,51 @@ test('verify: PowerShell-style commands are detected and, on Windows, run in Pow
   const bad = runTests(root, `$env:TT_X = '1'; & "${process.execPath}" -e "process.exit(4)"`, { stdio: 'ignore' });
   assert.equal(bad.code, 4);
   assert.equal(bad.couldNotRun, false);
+});
+
+test('guard: letter case cannot get around a rule where the file system ignores case', () => {
+  const root = guardedRepo();
+  assert.equal(blockingRule(root, 'SRC/Payments/gateway.js', { caseInsensitive: true }).text, 'Do not change the payment gateway');
+  assert.equal(blockingRule(root, 'license', { caseInsensitive: true }).text, 'Keep the license');
+  assert.equal(blockingRule(root, 'SRC/Payments/gateway.js', { caseInsensitive: false }), null, 'case-sensitive file systems: a different file');
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    assert.equal(hook(root, 'Edit', { file_path: path.join(root, 'SRC', 'Payments', 'gateway.js') }).status, 2);
+  }
+});
+
+test('guard: a symlinked folder cannot reach a protected path, for existing or new files', () => {
+  const root = guardedRepo();
+  fs.mkdirSync(path.join(root, 'src', 'payments'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src', 'payments', 'gateway.js'), 'x');
+  fs.symlinkSync(path.join(root, 'src', 'payments'), path.join(root, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(targetPath(root, { file_path: path.join(root, 'alias', 'gateway.js') }), 'src/payments/gateway.js');
+  assert.equal(targetPath(root, { file_path: path.join(root, 'alias', 'new.js') }), 'src/payments/new.js');
+  assert.equal(hook(root, 'Write', { file_path: path.join(root, 'alias', 'gateway.js') }).status, 2);
+});
+
+test("guard: agents cannot edit tagteam's own rules, switch or hook settings while a rule is active", () => {
+  const root = guardedRepo();
+  const self = [
+    path.join(store.projectDir(root), 'guard.json'),
+    path.join(store.projectDir(root), 'constraints.json'),
+    path.join(root, '.tagteam', 'constraints.json'),
+    path.join(root, '.claude', 'settings.local.json'),
+    path.join(root, '.claude', 'settings.json'),
+  ];
+  for (const file_path of self) {
+    const r = hook(root, 'Write', { file_path });
+    assert.equal(r.status, 2, file_path);
+    assert.match(r.stderr, /tagteam's own rules and settings/);
+  }
+  assert.equal(hook(root, 'Write', { file_path: path.join(root, '.claude', 'commands', 'x.md') }).status, 0);
+  // With no blocking rule there is nothing to protect: the user's settings stay editable.
+  const plain = makeRepo();
+  store.ensureProject(plain);
+  assert.equal(hook(plain, 'Write', { file_path: path.join(plain, '.claude', 'settings.local.json') }).status, 0);
+});
+
+test('guard: the block message never tells the agent how to switch the guard off', () => {
+  const msg = denyMessage('src/payments/gateway.js', { text: 'x', paths: ['src/payments/**'] });
+  assert.doesNotMatch(msg, /guard off/);
+  assert.match(msg, /ask the user/);
 });

@@ -244,6 +244,12 @@ async function main() {
         const hook = parseJson((await readStdin()) || '{}', 'hook');
         const root = gitRoot(hook.cwd || process.cwd());
         if (!root) return;
+        const self = g.selfTarget(root, { cwd: hook.cwd, ...hook.tool_input });
+        if (self) {
+          console.error(g.selfDenyMessage(self));
+          process.exitCode = 2;
+          return;
+        }
         const file = g.targetPath(root, { cwd: hook.cwd, ...hook.tool_input });
         const rule = g.blockingRule(root, file);
         if (!rule) return;
@@ -252,6 +258,10 @@ async function main() {
         return;
       }
       const root = requireRoot();
+      if (args[0] === 'off' && !(process.stdin.isTTY && process.stdout.isTTY)) {
+        // Agents run commands without a terminal. Refusing here keeps an agent from switching off its own guard.
+        throw new Error('"tagteam guard off" only works in your own terminal, so an agent cannot switch off its own guard. In CI, set TAGTEAM_GUARD=off.');
+      }
       if (args[0] === 'on' || args[0] === 'off') {
         register(root);
         g.setGuard(root, args[0] === 'on');

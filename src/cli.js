@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import * as store from './store.js';
 import { gitRoot, remoteUrl } from './git.js';
 import { redact } from './redact.js';
-import { capture, contextPack, statusReport, renderHandoff, HandoffInput, checkRange } from './handoff.js';
+import { capture, contextPack, statusReport, renderHandoff, HandoffInput, checkRange, prReport, statusJson } from './handoff.js';
 import { recentUserMessages } from './transcript.js';
-import { installClaude, installCodex, installCursor } from './install.js';
+import { INSTALLERS } from './install.js';
 import { PRESETS, readConfig, buildProfile, saveProfile, removeProfile, setChain, promptHidden, needsKey } from './profiles.js';
 
 const HELP = `tagteam — git-verified session handoffs for AI coding agents
@@ -21,11 +21,15 @@ Usage:
   tagteam chain a,b,c                   Profile order used when switching
 
   tagteam init                         Register the current git repo
-  tagteam install claude|codex|cursor   Wire tagteam into an agent for this repo
+  tagteam install <agent>               Wire tagteam into an agent for this repo:
+                                        claude, codex, cursor, gemini, opencode, cline, aider
   tagteam capture [--json] [--agent n]  Save a handoff (--json: read handoff fields from stdin)
   tagteam resume                        Print the context pack (task, constraints, drift)
-  tagteam status                        Drift, guardrail and completeness report (exit 2 on drift or guardrail hits)
+  tagteam status [--json]               Drift, guardrail and completeness report (exit 2 on drift or guardrail hits)
   tagteam check [--base <ref>]          CI/pre-push: files changed since <ref> (default origin/HEAD) vs constraints (exit 2 on hits)
+  tagteam share [on|off]                Team mode: write the latest handoff to .tagteam/handoff.json (commit it).
+                                        on: every agent handoff is shared from now on
+  tagteam report [--base <ref>]         Markdown summary for a PR: shared handoff, changes since it, constraint hits
   tagteam log                           List handoffs
   tagteam show [id]                     Show a handoff (default: latest)
   tagteam constraint "<text>" [--paths "a/**,b"] [--shared] [--warn-only]
@@ -173,8 +177,8 @@ async function main() {
       const root = requireRoot();
       register(root);
       const target = args[0];
-      const fn = { claude: installClaude, codex: installCodex, cursor: installCursor }[target];
-      if (!fn) throw new Error('Usage: tagteam install claude|codex|cursor');
+      const fn = INSTALLERS[target];
+      if (!fn) throw new Error(`Usage: tagteam install ${Object.keys(INSTALLERS).join('|')}`);
       return console.log(fn(root).join('\n'));
     }
 
@@ -192,7 +196,7 @@ async function main() {
         agent: opt.agent || (opt.auto ? 'claude-code' : undefined),
         session_id: hook.session_id,
         fields,
-        recent_user_messages: hook.transcript_path ? recentUserMessages(hook.transcript_path) : undefined,
+        recent_user_messages: hook.transcript_path && !opt.agent ? recentUserMessages(hook.transcript_path) : undefined,
         transcript_path: hook.transcript_path,
       });
       if (!opt.auto) console.log(`Saved handoff ${h.id}`);
@@ -207,6 +211,8 @@ async function main() {
         return;
       }
       const pack = contextPack(root);
+      // Gemini CLI reads hook output as JSON only; plain text would be ignored.
+      if (opt.hook && opt.agent === 'gemini') return pack && process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pack } }));
       if (pack) process.stdout.write(pack);
       else if (!opt.hook) console.log('No saved context yet.');
       return;
@@ -214,6 +220,7 @@ async function main() {
 
     case 'status': {
       const root = requireRoot();
+      if (opt.json) return console.log(JSON.stringify(statusJson(root)));
       const { text, ok } = statusReport(root);
       console.log(text);
       if (!ok) process.exitCode = 2;
@@ -244,11 +251,12 @@ async function main() {
         const hook = parseJson((await readStdin()) || '{}', 'hook');
         const root = gitRoot(hook.cwd || process.cwd());
         if (!root) return;
-        if (hook.tool_name === 'Bash' || hook.tool_name === 'PowerShell') {
+        if (['Bash', 'PowerShell', 'run_shell_command'].includes(hook.tool_name)) {
           const { shellWriteTargets } = await import('./shellguard.js');
           const os = await import('node:os');
           const path = await import('node:path');
-          for (const t of shellWriteTargets(hook.tool_input?.command, hook.cwd || root)) {
+          const shellCwd = hook.tool_input?.dir_path ? path.resolve(hook.cwd || root, hook.tool_input.dir_path) : hook.cwd || root;
+          for (const t of shellWriteTargets(hook.tool_input?.command, shellCwd)) {
             const p = t.path.replace(/^~(?=[\\/]|$)/, os.homedir());
             const abs = path.resolve(t.cwd, p);
             const self = g.selfTarget(root, { file_path: abs });
@@ -312,6 +320,24 @@ async function main() {
       if (v.ok === false) process.exitCode = 2;
       else if (v.ok === null) process.exitCode = 1;
       return;
+    }
+
+    case 'share': {
+      const root = requireRoot();
+      register(root);
+      if (args[0] === 'on' || args[0] === 'off') {
+        store.writeSettings(root, { share: args[0] === 'on' });
+        if (args[0] === 'off') return console.log('Team mode off. Handoffs stay on this machine.');
+      } else if (args[0]) throw new Error('Usage: tagteam share [on|off]');
+      const h = store.localHandoff(root);
+      if (!h) return console.log(`Team mode ${store.readSettings(root).share ? 'on' : 'off'}. No handoff to share yet.`);
+      store.writeSharedHandoff(root, h);
+      return console.log(`Shared handoff ${h.id} in ${store.sharedHandoffFile(root)}. Commit it so teammates continue from it.${store.readSettings(root).share ? '\nTeam mode on: later agent handoffs are shared too.' : ''}`);
+    }
+
+    case 'report': {
+      const root = requireRoot();
+      return process.stdout.write(prReport(root, opt.base || 'origin/HEAD'));
     }
 
     case 'log': {

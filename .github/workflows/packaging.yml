@@ -1,0 +1,36 @@
+# Installs the Homebrew formula and the Scoop manifest on real runners whenever they change.
+name: packaging
+on:
+  push:
+    paths: ['Formula/**', 'bucket/**', '.github/workflows/packaging.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  brew:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from a local tap
+        run: |
+          brew tap-new --no-git local/tagteam
+          cp Formula/tagteam.rb "$(brew --repository)/Library/Taps/local/homebrew-tagteam/Formula/"
+          brew install local/tagteam/tagteam
+          tagteam --version
+          brew test local/tagteam/tagteam
+
+  scoop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install with Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install.ps1
+          .\install.ps1 -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          scoop install .\bucket\tagteam.json
+          tagteam --version
+          if ($LASTEXITCODE) { exit 1 }

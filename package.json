@@ -27,7 +27,8 @@
   "scripts": {
     "test": "node --test",
     "contract": "node scripts/contract.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "packaging": "node scripts/packaging.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -45,6 +46,10 @@
     "handoff",
     "context",
     "deepseek",
-    "cli"
+    "cli",
+    "gemini-cli",
+    "opencode",
+    "cline",
+    "aider"
   ]
 }

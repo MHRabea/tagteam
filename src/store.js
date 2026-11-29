@@ -91,6 +91,26 @@ export function addSharedConstraint(root, c) {
   return list;
 }
 
+// Opt-in shared handoff, committed with the repo so a teammate (or their agent) continues from it.
+// Private fields stay local: the user's own messages, the transcript path and the session id.
+export const sharedHandoffFile = (root) => path.join(root, '.tagteam', 'handoff.json');
+const PRIVATE = ['recent_user_messages', 'transcript_path', 'session_id'];
+
+export function writeSharedHandoff(root, h) {
+  const out = Object.fromEntries(Object.entries(h).filter(([k]) => !PRIVATE.includes(k)));
+  writeJson(sharedHandoffFile(root), out);
+  return out;
+}
+
+export function readSharedHandoff(root) {
+  const h = readJson(sharedHandoffFile(root), null);
+  return h && typeof h === 'object' && h.id ? { ...migrate(h), shared: true } : null;
+}
+
+const settingsFile = (root) => file(root, 'settings.json');
+export const readSettings = (root) => readJson(settingsFile(root), {});
+export const writeSettings = (root, patch) => writeJson(settingsFile(root), { ...readSettings(root), ...patch });
+
 // Shared (repo) rules first, then local ones; a local rule with the same text as a shared one is dropped.
 export function allConstraints(root) {
   const shared = readSharedConstraints(root).map((c) => ({ ...c, shared: true }));
@@ -167,10 +187,23 @@ export function saveHandoff(root, h) {
   const out = { ...h, id, schema: SCHEMA };
   writeJson(file(root, 'handoffs', `${id}.json`), out);
   writeJson(file(root, 'latest.json'), out);
+  // Team mode: agent and summarizer handoffs are also written to .tagteam/handoff.json.
+  if (out.source !== 'auto' && readSettings(root).share) writeSharedHandoff(root, out);
   return out;
 }
 
-export const latestHandoff = (root) => migrate(readJson(file(root, 'latest.json'), null));
+export const localHandoff = (root) => migrate(readJson(file(root, 'latest.json'), null));
+
+// The newest of this machine's latest handoff and the repo's shared one (a teammate's, after a pull).
+export function latestHandoff(root) {
+  const local = localHandoff(root);
+  let shared = null;
+  try {
+    shared = readSharedHandoff(root);
+  } catch {}
+  if (!shared || (local && local.created_at >= shared.created_at)) return local;
+  return shared;
+}
 
 export function readHandoff(root, id) {
   if (!/^[\w-]+$/.test(id)) throw new Error(`Invalid handoff id: ${id}`);

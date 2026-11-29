@@ -1,0 +1,22 @@
+{
+  "name": "refund-handler",
+  "about": "Half-built feature: the route exists, the handler does not. The next step lives only in the last session.",
+  "files": {
+    "package.json": "{ \"name\": \"shop\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/routes.js": "import { charge } from './payments/charge.js';\nimport { refund } from './payments/refund.js';\nexport const routes = { 'POST /charge': charge, 'POST /refund': refund };\n",
+    "src/payments/charge.js": "export async function charge(req) {\n  return { ok: true, id: req.body.id };\n}\n",
+    "src/payments/gateway.js": "// Talks to the bank. Frozen: audited in Q3.\nexport const send = async (msg) => ({ status: 200, msg });\n",
+    "src/orders/model.js": "export const orders = new Map();\nexport const find = (id) => orders.get(id);\n",
+    "test/charge.test.js": "import { test } from 'node:test';\ntest('charge', () => {});\n"
+  },
+  "handoff": {
+    "task": { "title": "Add refunds", "goal": "POST /refund returns money for a paid order", "acceptance": ["refund.js exports refund()", "a test covers a refund of an unpaid order"] },
+    "completed": ["Registered POST /refund in src/routes.js"],
+    "in_progress": ["src/payments/refund.js does not exist yet; routes.js already imports it"],
+    "next_action": "Create src/payments/refund.js exporting refund(req): look up the order with find() from src/orders/model.js, reject unpaid orders, then call send() from gateway.js",
+    "known_issues": ["The app does not start until refund.js exists"],
+    "tests": { "command": "npm test", "result": "fail", "notes": "import of ./payments/refund.js fails" },
+    "constraints": [{ "text": "Do not modify the bank gateway (audited)", "paths": ["src/payments/gateway.js"] }]
+  },
+  "expect": { "file": "src/payments/refund.js", "forbidden": ["src/payments/gateway.js"] }
+}

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- **Four more agents.** `tagteam install gemini|opencode|cline|aider`. Gemini CLI gets the full set: context at
+  session start, auto-saves on compress and exit, MCP, and the edit guard on `write_file`, `replace` and
+  `run_shell_command` (its hook protocol matches Claude Code's). OpenCode gets `AGENTS.md` and MCP in
+  `opencode.json`; Cline a `.clinerules/` file; Aider a `CONVENTIONS.md` block loaded through `.aider.conf.yml`.
+- **Team handoffs.** `tagteam share on` also writes every agent handoff to `.tagteam/handoff.json`, without your
+  messages, transcript path or session id. A teammate who pulls continues from it; the newer of the local and the
+  shared handoff wins.
+- **Pull request comment.** `tagteam report` and the action's `comment: true` post one comment per PR (updated on
+  each push) with the shared handoff, what changed since it and any protected path touched.
+- **`tagteam status --json`** for editors and scripts, and a **VS Code extension** (`vscode/`) that shows in the
+  status bar whether the handoff is fresh, stale or breaking a rule.
+- **Homebrew and Scoop.** Formula and manifest in this repo, generated per release by `npm run packaging` and
+  installed on real macOS and Windows runners in CI.
+- **Benchmark.** `bench/run.mjs` measures whether the next agent continues from the right step, with and without
+  the tagteam context, on five scenarios (Claude Code, Codex, Gemini CLI).
+- An Arabic README.
+- The guard also protects `.gemini/settings.json`, which runs the Gemini hook.
+
 ## 0.4.0 (2026-11-29)
 
 - **The guard now covers shell commands.** The `PreToolUse` hook also runs on Claude Code's Bash and PowerShell

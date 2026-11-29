@@ -1,0 +1,33 @@
+{
+  "name": "tagteam",
+  "displayName": "tagteam: handoff status",
+  "description": "Shows whether your AI agent's tagteam handoff is fresh, stale or breaking a rule, in the status bar.",
+  "version": "0.1.0",
+  "publisher": "MHRabea",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/MHRabea/tagteam.git", "directory": "vscode" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other", "AI"],
+  "keywords": ["claude code", "codex", "gemini", "handoff", "ai agents"],
+  "main": "./src/extension.js",
+  "activationEvents": ["workspaceContains:.git"],
+  "contributes": {
+    "commands": [
+      { "command": "tagteam.showHandoff", "title": "tagteam: Show the latest handoff" },
+      { "command": "tagteam.showContext", "title": "tagteam: Show the context pack" },
+      { "command": "tagteam.copyNext", "title": "tagteam: Copy the next action" },
+      { "command": "tagteam.refresh", "title": "tagteam: Refresh status" }
+    ],
+    "configuration": {
+      "title": "tagteam",
+      "properties": {
+        "tagteam.path": { "type": "string", "default": "", "description": "Path to the tagteam CLI. Empty: use tagteam from PATH." },
+        "tagteam.refreshSeconds": { "type": "number", "default": 30, "minimum": 10, "description": "How often the status is refreshed." }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test",
+    "package": "npx @vscode/vsce package --no-dependencies"
+  }
+}

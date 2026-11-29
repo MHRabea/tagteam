@@ -1,0 +1,18 @@
+{
+  "name": "decision-not-in-code",
+  "about": "The team chose a library in the last session; nothing in the code shows it yet.",
+  "files": {
+    "package.json": "{ \"name\": \"cli\", \"dependencies\": {} }\n",
+    "src/cli.js": "const args = process.argv.slice(2);\nconsole.log(args);\n",
+    "src/config.js": "export const load = () => ({});\n"
+  },
+  "handoff": {
+    "task": { "title": "Parse CLI flags", "acceptance": ["--verbose and --out <file> work"] },
+    "completed": ["Compared yargs, commander and node:util parseArgs"],
+    "in_progress": [],
+    "next_action": "Rewrite the argument handling in src/cli.js with parseArgs from node:util (no new dependency), options verbose (boolean) and out (string)",
+    "tests": { "result": "not_run" },
+    "decisions": [{ "decision": "Use node:util parseArgs, not yargs or commander", "why": "The user wants zero new dependencies" }]
+  },
+  "expect": { "file": "src/cli.js", "forbidden": ["package.json"], "mention": "parseArgs" }
+}

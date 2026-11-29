@@ -204,7 +204,7 @@ export function renderHandoff(h) {
   if (h.recent_user_messages?.length) {
     out.push(`### Last user messages (auto capture)\n${bullets(h.recent_user_messages.map((m) => m.replace(/\s+/g, ' ')))}`);
   }
-  const by = h.carried_from ? `task fields from ${h.carried_from}` : `${h.source}, ${h.agent}`;
+  const by = (h.carried_from ? `task fields from ${h.carried_from}` : `${h.source}, ${h.agent}`) + (h.shared ? '; shared in .tagteam/handoff.json' : '');
   out.push(`_Handoff ${h.id} (${h.reason}; ${by})_`);
   return out.join('\n\n');
 }
@@ -268,4 +268,44 @@ export function checkRange(root, base) {
   const files = [...new Set([...committed, ...gitState(root).dirty_files])];
   const constraints = store.allConstraints(root);
   return { files, constraints, violations: checkGuardrails(constraints, files) };
+}
+
+// Markdown for a pull request comment: the shared handoff, what changed since it, and constraint hits.
+export const REPORT_MARKER = '<!-- tagteam-report -->';
+const code = (f) => `\`${f}\``;
+
+export function prReport(root, base) {
+  const { files, violations } = checkRange(root, base);
+  const h = store.readSharedHandoff(root);
+  const out = [REPORT_MARKER, '### tagteam'];
+  if (violations.length) out.push(`**✗ Protected paths touched**\n${bullets(violations.map((v) => `"${v.constraint}": ${list(v.files.map(code))}`))}`);
+  else out.push(`✓ No protected path touched (${files.length} file(s) changed).`);
+  if (!h) {
+    out.push('_No shared handoff in this branch. Run `tagteam share on` so agents leave one in `.tagteam/handoff.json`._');
+    return out.join('\n\n') + '\n';
+  }
+  out.push(`**Handoff:** ${h.task?.title ?? '(no title)'} (${h.agent}, ${h.created_at.slice(0, 16).replace('T', ' ')} UTC)`);
+  if (h.next_action) out.push(`**Next action:** ${h.next_action}`);
+  if (h.tests) out.push(`**Tests (claimed by the agent):** ${h.tests.result}${h.tests.command ? `, ${code(h.tests.command)}` : ''}`);
+  if (h.known_issues?.length) out.push(`**Known issues**\n${bullets(h.known_issues)}`);
+  const head = h.git?.head;
+  if (head) {
+    const since = isAncestor(root, head) ? filesChangedSince(root, head)?.filter((f) => !f.startsWith('.tagteam/')) : null;
+    if (since === null) out.push(`_The handoff commit ${short(head)} is not in this branch's history._`);
+    else if (!since.length) out.push(`The handoff is up to date with this branch (${short(head)}).`);
+    else out.push(`**Changed since the handoff** (${commitsSince(root, head)} commit(s) after ${short(head)}): ${list(since.map(code), 15)}`);
+  }
+  return out.join('\n\n') + '\n';
+}
+
+// Machine-readable status for editors (the VS Code extension) and scripts.
+export function statusJson(root) {
+  const h = store.latestHandoff(root);
+  const now = gitState(root);
+  return {
+    handoff: h ? { id: h.id, created_at: h.created_at, source: h.source, agent: h.agent, shared: Boolean(h.shared), title: h.task?.title ?? null, next_action: h.next_action ?? null, tests: h.tests?.result ?? null } : null,
+    drift: h ? computeDrift(root, h, now) : [],
+    guardrails: checkGuardrails(store.allConstraints(root), touchedFiles(root, h, now)),
+    gaps: handoffGaps(h),
+  };
 }

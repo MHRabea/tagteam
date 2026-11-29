@@ -1,5 +1,5 @@
 name: tagteam check
-description: Fail a pull request that touches paths protected by the repo's tagteam constraints (.tagteam/constraints.json).
+description: Fail a pull request that touches paths protected by the repo's tagteam constraints, and optionally comment with the shared handoff.
 author: Mahmoud Rabea
 branding:
   icon: shield
@@ -14,10 +14,37 @@ inputs:
     description: tagteam-ai version from npm.
     required: false
     default: latest
+  comment:
+    description: On a pull request, post (and keep updating) one comment with the shared handoff, what changed since it and any protected paths touched. Needs "pull-requests write" permission.
+    required: false
+    default: 'false'
+  token:
+    description: Token used to post the comment.
+    required: false
+    default: ${{ github.token }}
 
 runs:
   using: composite
   steps:
+    - name: Comment with the handoff report
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        INPUT_BASE: ${{ inputs.base }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        TAGTEAM_VERSION: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        base="${INPUT_BASE:-$PR_BASE}"
+        npx -y -p "tagteam-ai@${TAGTEAM_VERSION}" tagteam report --base "$base" > "$RUNNER_TEMP/tagteam-report.md"
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- tagteam-report -->")) | .id' | head -n1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$RUNNER_TEMP/tagteam-report.md" > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR/comments" -F "body=@$RUNNER_TEMP/tagteam-report.md" > /dev/null
+        fi
     - name: Check protected paths
       shell: bash
       env:

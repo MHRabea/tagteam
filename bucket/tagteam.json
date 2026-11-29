@@ -1,0 +1,26 @@
+{
+  "version": "0.4.0",
+  "description": "Switch AI coding agents mid-task without losing context: git-verified, agent-agnostic handoffs",
+  "homepage": "https://github.com/MHRabea/tagteam#readme",
+  "license": "Apache-2.0",
+  "depends": "nodejs-lts",
+  "url": "https://registry.npmjs.org/tagteam-ai/-/tagteam-ai-0.4.0.tgz",
+  "hash": "f6efe5242be66f2b2ec230e7c830621bb6342f9daf9232573c90c3d2aea7732b",
+  "extract_dir": "package",
+  "installer": {
+    "script": [
+      "Push-Location $dir",
+      "npm install --omit=dev --no-audit --no-fund --loglevel=error | Out-Null",
+      "Pop-Location",
+      "Set-Content -Path \"$dir\\tagteam.cmd\" -Value '@node \"%~dp0src\\cli.js\" %*' -Encoding ascii"
+    ]
+  },
+  "bin": "tagteam.cmd",
+  "checkver": {
+    "url": "https://registry.npmjs.org/tagteam-ai/latest",
+    "jsonpath": "$.version"
+  },
+  "autoupdate": {
+    "url": "https://registry.npmjs.org/tagteam-ai/-/tagteam-ai-$version.tgz"
+  }
+}

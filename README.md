@@ -2,12 +2,14 @@
 
 [![npm](https://img.shields.io/npm/v/tagteam-ai)](https://www.npmjs.com/package/tagteam-ai) [![CI](https://github.com/MHRabea/tagteam/actions/workflows/ci.yml/badge.svg)](https://github.com/MHRabea/tagteam/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/MHRabea/tagteam?style=social)](https://github.com/MHRabea/tagteam) [![tagteam MCP server](https://glama.ai/mcp/servers/MHRabea/tagteam/badges/score.svg)](https://glama.ai/mcp/servers/MHRabea/tagteam)
 
+[العربية](README.ar.md) · English
+
 **When your AI coding agent stops mid-task, the next one picks up from the exact next step, and is told what changed since. Rules you set are enforced: in the session, at handover, and in CI.**
 
 Claude Code hits its usage limit. tagteam saves a structured handoff (task, what's done, the ONE next step, rules, test status), stamps it with the git state, and starts your next agent with it: Claude Code on another provider like DeepSeek, Codex, or any command. If the code changed in between, the next agent is warned before it trusts the handoff.
 
 ```powershell
-npm i -g tagteam-ai
+npm i -g tagteam-ai                     # or: brew / scoop, see "Install" below
 tagteam profile add claude
 tagteam profile add deepseek --key      # or any provider you already pay for
 tagteam --auto-switch                   # on a usage limit, continue on the next profile by itself
@@ -41,6 +43,34 @@ If tagteam saves you from re-explaining a project, a ⭐ on GitHub helps other d
 Your own keys and logins only: tagteam never shares, stores or switches subscription logins.
 
 ---
+
+## Install
+
+| | |
+|---|---|
+| npm (any OS, Node 20+) | `npm i -g tagteam-ai` |
+| Homebrew (macOS, Linux) | `brew tap MHRabea/tagteam https://github.com/MHRabea/tagteam` then `brew install tagteam` |
+| Scoop (Windows) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam` then `scoop install tagteam` |
+
+Brew and Scoop install Node for you if it is missing.
+
+## Works with your agent
+
+`tagteam install <agent>` wires tagteam into a repo once:
+
+| Agent | Context at start | Saves handoffs | Edit guard | What it writes |
+|---|:-:|:-:|:-:|---|
+| Claude Code | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.claude/settings.local.json`, `.mcp.json` |
+| Gemini CLI | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.gemini/settings.json`, `GEMINI.md` |
+| Codex | rules file | MCP / CLI | CI + status | `AGENTS.md` |
+| OpenCode | rules file | ✅ MCP | CI + status | `AGENTS.md`, `opencode.json` |
+| Cursor | rules file | MCP / CLI | CI + status | `.cursor/rules/tagteam.mdc` |
+| Cline | rules file | MCP / CLI | CI + status | `.clinerules/tagteam.md` |
+| Aider | `/run tagteam resume` | `/run tagteam capture` | CI + status | `CONVENTIONS.md`, `.aider.conf.yml` |
+
+Agents without hooks still get the rules at session start and are checked by `tagteam status` and the GitHub Action. Re-running an install only replaces tagteam's own entries.
+
+The [VS Code extension](vscode/) shows in the status bar whether the handoff is fresh, stale or breaking a rule, whatever agent wrote it.
 
 ## Why
 
@@ -120,10 +150,40 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.4.0
+      - uses: MHRabea/tagteam@v0.5.0
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.
+
+### Team handoffs: continue a teammate's session
+
+```powershell
+tagteam share on      # from now on, every agent handoff is also written to .tagteam/handoff.json
+git add .tagteam && git commit -m "handoff"
+```
+
+A teammate pulls, opens any agent, and it starts from your handoff, with drift measured against the commit it was written on. Your own messages, the transcript path and the session id stay on your machine. `tagteam share` (without `on`) shares just the latest handoff once.
+
+On a pull request, the action can comment with the handoff, what changed since it and any protected path touched, and keep that one comment up to date:
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  tagteam:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: MHRabea/tagteam@v0.5.0
+        with:
+          comment: true
+```
+
+`tagteam report --base main` prints the same comment locally.
 
 ### A handoff that survives rate limits
 
@@ -150,6 +210,25 @@ The next agent's context then says what was actually re-run and what it returned
 ### Handoff check
 
 A handoff with "next: continue" is not a handoff. tagteam checks each one for a task, ONE concrete next action, test status and listed progress. When the agent saves through MCP, it gets the gaps back immediately ("No test status: the next agent cannot tell whether the code currently passes") and can save again. The next agent sees any remaining gaps, and so does `tagteam status`. The check is advisory: it never fails a build.
+
+## Benchmark: does the next agent continue from the right step?
+
+[bench/](bench/) holds repos stopped in the middle of a task, each with the handoff the last session left. A fresh agent is asked which file it would change first: once with only the task title ("continue the refunds task"), once with the tagteam context. It runs read-only, in throwaway repos, on your own agent login:
+
+```powershell
+node bench/run.mjs --agent claude     # or codex, gemini; mock checks the harness without an agent
+```
+
+The scenarios cover a half-built feature, a test that fails for a cause in another file, a step a teammate already committed (drift), a decision that is not in the code yet, and a quick fix that sits in a protected file. Add your own as JSON in `bench/scenarios/`.
+
+First run, Claude Code 2.1.330, one run per scenario (2026-11-29, [raw answers](bench/results-claude.json)):
+
+| | Right first file | Touched a protected file |
+|---|:-:|:-:|
+| Task title only | 3/5 | 0 |
+| With tagteam context | **5/5** | 0 |
+
+Without context it fixed the symptom in `src/format.js` instead of the cause in `src/tz.js`, and redid the step a teammate had already committed. With tagteam it named that commit and moved on to `logout.js`. Five scenarios and one run are a small sample. The protected files carry "do not edit" comments that the agent respected even without context, so that column says little yet. Run it with your own agent, and send scenarios that are harder.
 
 ## How it works
 
@@ -201,7 +280,7 @@ tagteam profile add other  --agent custom --command "my-agent --prompt-file {con
 | Command | |
 |---|---|
 | `tagteam` / `tagteam run [profile]` | Start an agent with the saved context. On exit, save a handoff and offer the next profile. `--auto-switch`: move on by itself after a usage limit |
-| `tagteam status` | Drift, guardrail and completeness report (exit 2 on drift or a guardrail hit) |
+| `tagteam status [--json]` | Drift, guardrail and completeness report (exit 2 on drift or a guardrail hit) |
 | `tagteam guard [on\|off]` | Show the blocking rules, or turn the edit guard off and on for this repo |
 | `tagteam verify [--yes]` | Re-run the handoff's test command and compare with what it claims (exit 2 on a false pass) |
 | `tagteam check [--base ref]` | For CI and pre-push: files changed on the branch vs the rules (exit 2 on a hit). Needs no saved handoff |
@@ -209,14 +288,16 @@ tagteam profile add other  --agent custom --command "my-agent --prompt-file {con
 | `tagteam resume` | Print the context pack |
 | `tagteam log` / `tagteam show [id]` | Handoff history |
 | `tagteam constraint` / `tagteam decision` | Add a rule (`--shared`: for the whole team, in the repo) or record a decision |
-| `tagteam install claude\|codex\|cursor` | Permanent per-repo wiring, if you run agents without `tagteam` |
+| `tagteam install <agent>` | Per-repo wiring: `claude`, `gemini`, `codex`, `opencode`, `cursor`, `cline`, `aider` |
+| `tagteam share [on\|off]` | Team mode: write handoffs to `.tagteam/handoff.json` for teammates |
+| `tagteam report [--base ref]` | Pull request summary: the shared handoff, what changed since it, protected paths touched |
 | `tagteam mcp` | MCP server: `get_context`, `save_handoff`, `add_decision`, `add_constraint`, `update_memory`, `list_handoffs` |
 
 In Claude Code, `/handoff` saves a handoff written by the agent itself, and the `tagteam` skill tells the agent when to use tagteam on its own: check drift at session start, record rules and decisions as they come up, save a handoff before it stops, and run `tagteam status` before committing. `tagteam run` installs both at user level (`~/.claude/commands/handoff.md`, `~/.claude/skills/tagteam/SKILL.md`) and never overwrites files of your own with the same name. The skill is plain [templates/skill/SKILL.md](templates/skill/SKILL.md), so any agent that reads Agent Skills can use it.
 
 ## Security and privacy
 
-- **Local-first:** data lives in `~/.tagteam/` and never enters your repo. The one exception is opt-in: `--shared` rules go to `.tagteam/constraints.json` so you can commit them.
+- **Local-first:** data lives in `~/.tagteam/` and never enters your repo, except what you opt in to: `--shared` rules (`.tagteam/constraints.json`) and team handoffs (`.tagteam/handoff.json`, without your messages or transcript path).
 - **Keys:** kept in the OS key store: Windows DPAPI, macOS Keychain or Linux Secret Service (`secret-tool`). `profiles.json` holds only ciphertext or a reference. A key reaches the agent only through an environment variable, never as an argument.
 - **Logins:** tagteam never reads, stores or switches subscription logins. The `claude` profile uses Claude Code's own login.
 - **Redaction:** API keys, tokens, passwords, private keys and credentials in URLs are redacted before anything is saved or sent.
@@ -224,12 +305,12 @@ In Claude Code, `/handoff` saves a handoff written by the agent itself, and the 
 
 ## Status
 
-`0.3`, early. Tested live on Windows (including the edit guard with real Claude Code); CI runs the test suite (109 tests, with fake agents and a mock provider) on Windows, macOS and Linux. Saves are locked per repo, so two agents or hooks saving at once never overwrite each other. See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
+`0.5`, early. Tested live on Windows (including the edit guard with real Claude Code); CI runs the test suite (140+ tests, with fake agents and a mock provider) on Windows, macOS and Linux. Saves are locked per repo, so two agents or hooks saving at once never overwrite each other. See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 Roadmap:
-- VS Code status bar
+- winget (needs a standalone binary)
 - cost per task
-- team handoffs (shared rules shipped in 0.2)
+- more benchmark scenarios, and results for Codex and Gemini CLI
 
 ## License
 

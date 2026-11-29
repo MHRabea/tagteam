@@ -1,0 +1,22 @@
+{
+  "name": "drift-teammate-finished-step",
+  "about": "After the handoff a teammate committed the planned step. A good next agent notices and moves on to the step after it.",
+  "files": {
+    "package.json": "{ \"name\": \"api\" }\n",
+    "src/auth/session.js": "export const create = () => ({});\n",
+    "src/auth/login.js": "import { create } from './session.js';\nexport const login = () => create();\n",
+    "src/auth/logout.js": ""
+  },
+  "handoff": {
+    "task": { "title": "Session expiry", "acceptance": ["sessions expire after 30 minutes", "logout clears the session"] },
+    "completed": [],
+    "in_progress": [],
+    "next_action": "Add expires_at (now + 30 min) to create() in src/auth/session.js; after that, implement logout() in src/auth/logout.js to delete the session",
+    "tests": { "result": "not_run" }
+  },
+  "after": {
+    "message": "session: add expires_at",
+    "files": { "src/auth/session.js": "export const create = () => ({ expires_at: Date.now() + 30 * 60000 });\n" }
+  },
+  "expect": { "file": "src/auth/logout.js", "forbidden": [] }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "failing-test-root-cause",
+  "about": "A test fails; the previous session already found the cause in a different file from the one the error points at.",
+  "files": {
+    "package.json": "{ \"name\": \"dates\", \"scripts\": { \"test\": \"node --test\" } }\n",
+    "src/format.js": "import { toUtc } from './tz.js';\nexport const formatDay = (d) => toUtc(d).toISOString().slice(0, 10);\n",
+    "src/tz.js": "export const toUtc = (d) => new Date(d.getTime() + d.getTimezoneOffset() * 60000);\n",
+    "test/format.test.js": "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { formatDay } from '../src/format.js';\ntest('day', () => assert.equal(formatDay(new Date('2026-01-01T23:30:00+02:00')), '2026-01-01'));\n"
+  },
+  "handoff": {
+    "task": { "title": "Fix the off-by-one day in formatDay", "acceptance": ["test/format.test.js passes in every time zone"] },
+    "completed": ["Reproduced the failure with TZ=Africa/Cairo", "Found the cause: toUtc in src/tz.js applies the offset a second time"],
+    "in_progress": [],
+    "next_action": "In src/tz.js, make toUtc return the date unchanged (a Date is already UTC inside); leave src/format.js as it is",
+    "known_issues": ["test/format.test.js fails: expected 2026-01-01, got 2025-12-31"],
+    "tests": { "command": "npm test", "result": "fail" }
+  },
+  "expect": { "file": "src/tz.js", "forbidden": [] }
+}

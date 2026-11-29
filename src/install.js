@@ -94,3 +94,85 @@ export function installCursor(root) {
   writeFile(f, `---\ndescription: Session continuity via tagteam\nalwaysApply: true\n---\n\n${AGENT_BLOCK}\n`);
   return [`Wrote ${f}`, 'Optional MCP: add "tagteam" (command: tagteam, args: ["mcp"]) to .cursor/mcp.json'];
 }
+
+const mcpEntry = () => (process.platform === 'win32' ? { command: 'cmd', args: ['/c', 'tagteam', 'mcp'] } : { command: 'tagteam', args: ['mcp'] });
+
+// Gemini CLI: context in GEMINI.md, MCP and hooks in .gemini/settings.json. Its hook protocol matches Claude Code's
+// closely (stdin JSON, exit 2 blocks a tool with stderr as the reason), so the guard works there too.
+export const GEMINI_HOOKS = [
+  ['SessionStart', 'startup|resume|clear', 'tagteam resume --hook --agent gemini'],
+  ['PreCompress', null, 'tagteam capture --auto --agent gemini --reason precompact'],
+  ['SessionEnd', null, 'tagteam capture --auto --agent gemini --reason session_end'],
+  ['BeforeTool', 'write_file|replace|run_shell_command', 'tagteam guard --hook'],
+];
+
+export function installGemini(root) {
+  const settingsFile = path.join(root, '.gemini', 'settings.json');
+  const s = readJson(settingsFile, {});
+  // Gemini matches lifecycle events by exact string, so SessionStart gets one group per source.
+  for (const [event, matcher, command] of GEMINI_HOOKS) {
+    if (event !== 'SessionStart') mergeHook(s, event, matcher, command);
+    else {
+      mergeHook(s, event, null, command);
+      const [group] = s.hooks[event].splice(-1);
+      for (const m of matcher.split('|')) s.hooks[event].push({ ...group, matcher: m });
+    }
+  }
+  s.mcpServers ??= {};
+  s.mcpServers.tagteam = { ...mcpEntry(), trust: true };
+  writeJson(settingsFile, s);
+  const f = path.join(root, 'GEMINI.md');
+  writeFile(f, upsertBlock(readText(f), AGENT_BLOCK));
+  return [`Hooks + MCP: ${settingsFile}`, `Context:     ${f}`, 'Restart Gemini CLI in this repo. .gemini/settings.json holds no secrets; commit it or add it to .gitignore.'];
+}
+
+// OpenCode reads AGENTS.md (shared with Codex) and MCP servers from opencode.json.
+export function installOpenCode(root) {
+  const f = path.join(root, 'AGENTS.md');
+  writeFile(f, upsertBlock(readText(f), AGENT_BLOCK));
+  const cfgFile = path.join(root, 'opencode.json');
+  const c = readJson(cfgFile, { $schema: 'https://opencode.ai/config.json' });
+  c.mcp ??= {};
+  const { command, args } = mcpEntry();
+  c.mcp.tagteam = { type: 'local', command: [command, ...args], enabled: true };
+  writeJson(cfgFile, c);
+  return [`Updated ${f}`, `MCP:     ${cfgFile}`];
+}
+
+// Cline reads every file in .clinerules/. Its MCP servers are set in the extension, not the repo.
+export function installCline(root) {
+  const f = path.join(root, '.clinerules', 'tagteam.md');
+  writeFile(f, `${AGENT_BLOCK}\n`);
+  return [
+    `Wrote ${f}`,
+    'Optional MCP: in Cline, open MCP Servers → Configure and add  "tagteam": { "command": "tagteam", "args": ["mcp"] }',
+  ];
+}
+
+// Aider has no MCP or hooks: the rules go in CONVENTIONS.md, loaded read-only through .aider.conf.yml.
+export function installAider(root) {
+  const f = path.join(root, 'CONVENTIONS.md');
+  const block = `${AGENT_BLOCK}\n- In aider, load the context with \`/run tagteam resume\` and save with \`/run tagteam capture\` (or ask the user to run it).`;
+  writeFile(f, upsertBlock(readText(f), block));
+  const confFile = path.join(root, '.aider.conf.yml');
+  const conf = readText(confFile);
+  const out = [`Updated ${f}`];
+  if (/^\s*-?\s*CONVENTIONS\.md\s*$/m.test(conf) || /CONVENTIONS\.md/.test(conf.match(/^read:.*$/m)?.[0] ?? '')) out.push(`${confFile} already reads CONVENTIONS.md`);
+  else if (/^read:/m.test(conf)) out.push(`Add CONVENTIONS.md to the "read:" list in ${confFile} (left unchanged so your list is not overwritten).`);
+  else {
+    writeFile(confFile, `${conf.trimEnd() ? `${conf.trimEnd()}\n` : ''}read: [CONVENTIONS.md]\n`);
+    out.push(`Updated ${confFile} (read: CONVENTIONS.md)`);
+  }
+  out.push('Start a session with: /run tagteam resume');
+  return out;
+}
+
+export const INSTALLERS = {
+  claude: installClaude,
+  codex: installCodex,
+  cursor: installCursor,
+  gemini: installGemini,
+  opencode: installOpenCode,
+  cline: installCline,
+  aider: installAider,
+};

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
+import { readFileSync } from 'node:fs';
 import * as store from './store.js';
 import { gitRoot, remoteUrl } from './git.js';
 import { redact } from './redact.js';
@@ -34,38 +35,51 @@ Usage:
   tagteam verify [--yes] [--timeout s]  Re-run the handoff's test command and compare with what it claims (exit 2 on a false pass)
   tagteam mcp                           Start the MCP server (stdio)
   tagteam doctor                        Check node, git, agents, keys and the repo (exit 1 on problems)
+  tagteam --version                     Print the installed version
 
 Hook mode (used by installed hooks; reads hook JSON on stdin, never fails the agent):
   tagteam resume --hook
   tagteam capture --auto --reason precompact|session_end`;
 
-const { values: opt, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    auto: { type: 'boolean' },
-    hook: { type: 'boolean' },
-    json: { type: 'boolean' },
-    reason: { type: 'string' },
-    agent: { type: 'string' },
-    paths: { type: 'string' },
-    why: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
-    key: { type: 'boolean' },
-    'key-stdin': { type: 'boolean' },
-    preset: { type: 'string' },
-    'base-url': { type: 'string' },
-    model: { type: 'string' },
-    command: { type: 'string' },
-    'summary-model': { type: 'string' },
-    'no-summary': { type: 'boolean' },
-    'auto-switch': { type: 'boolean' },
-    shared: { type: 'boolean' },
-    'warn-only': { type: 'boolean' },
-    yes: { type: 'boolean', short: 'y' },
-    timeout: { type: 'string' },
-    base: { type: 'string' },
-  },
-});
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    options: {
+      version: { type: 'boolean', short: 'v' },
+      auto: { type: 'boolean' },
+      hook: { type: 'boolean' },
+      json: { type: 'boolean' },
+      reason: { type: 'string' },
+      agent: { type: 'string' },
+      paths: { type: 'string' },
+      why: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+      key: { type: 'boolean' },
+      'key-stdin': { type: 'boolean' },
+      preset: { type: 'string' },
+      'base-url': { type: 'string' },
+      model: { type: 'string' },
+      command: { type: 'string' },
+      'summary-model': { type: 'string' },
+      'no-summary': { type: 'boolean' },
+      'auto-switch': { type: 'boolean' },
+      shared: { type: 'boolean' },
+      'warn-only': { type: 'boolean' },
+      yes: { type: 'boolean', short: 'y' },
+      timeout: { type: 'string' },
+      base: { type: 'string' },
+    },
+  });
+} catch (e) {
+  // A bad flag gets one readable line, not a Node stack trace. Hooks must never break the agent session.
+  const hook = process.argv.includes('--hook') || process.argv.includes('--auto');
+  console.error(`tagteam: ${e.message.split('. ')[0]}.\nRun "tagteam --help" for usage.`);
+  process.exit(hook ? 0 : 1);
+}
+const { values: opt, positionals } = parsed;
 const [cmd, ...args] = positionals;
 const hookMode = Boolean(opt.auto || opt.hook);
 
@@ -93,6 +107,7 @@ function requireRoot(cwd = process.cwd()) {
 const register = (root) => store.ensureProject(root, redact(remoteUrl(root)));
 
 async function main() {
+  if (opt.version || cmd === 'version') return console.log(VERSION);
   if (opt.help || cmd === 'help') return console.log(HELP);
   if (!cmd && !Object.keys(readConfig().profiles).length) {
     return console.log(`${HELP}\n\nFirst run? Add a profile: tagteam profile add claude`);

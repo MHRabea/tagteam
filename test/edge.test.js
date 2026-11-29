@@ -137,3 +137,18 @@ test('detectLimit: Codex error events', () => {
   assert.equal(detectLimit(jsonl([{ type: 'event_msg', payload: { type: 'error', message: 'stream disconnected' } }])), null);
   assert.equal(detectLimit(jsonl([{ type: 'event_msg', payload: { type: 'error', message: 'rate limit' } }, msg('assistant', 'recovered and finished')])), null);
 });
+
+test('cli: --version prints the package version; a bad flag is one readable line, and never fails a hook', () => {
+  const root = tmp('cli-version');
+  const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const flag of ['--version', '-v']) {
+    const r = cli(root, [flag]);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout.trim(), version);
+  }
+  const bad = cli(root, ['--bogus']);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Unknown option '--bogus'/);
+  assert.doesNotMatch(bad.stderr, /at parseArgs|node:internal/);
+  assert.equal(cli(root, ['resume', '--hook', '--bogus']).status, 0);
+});

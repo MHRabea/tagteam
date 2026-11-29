@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `tagteam --version` (and `-v`) prints the installed version. An unknown flag now prints one readable line
+  instead of a Node stack trace, and still never fails an agent hook.
+
 ## 0.3.1 (2026-11-28)
 
 Fixes found by a live end-to-end run: real Claude Code → real Codex 0.172 → real Claude Code on one task.

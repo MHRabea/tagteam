@@ -7,6 +7,7 @@ import { redact } from './redact.js';
 import { capture, contextPack, statusReport, renderHandoff, HandoffInput, checkRange, prReport, statusJson } from './handoff.js';
 import { recentUserMessages } from './transcript.js';
 import { INSTALLERS } from './install.js';
+import { normaliseHook, sessionContext, denyTool } from './hooks.js';
 import { PRESETS, readConfig, buildProfile, saveProfile, removeProfile, setChain, promptHidden, needsKey } from './profiles.js';
 
 const HELP = `tagteam — git-verified session handoffs for AI coding agents
@@ -22,7 +23,7 @@ Usage:
 
   tagteam init                         Register the current git repo
   tagteam install <agent>               Wire tagteam into an agent for this repo:
-                                        claude, codex, cursor, gemini, opencode, cline, aider
+                                        claude, codex, cursor, gemini, antigravity, opencode, cline, aider
   tagteam capture [--json] [--agent n]  Save a handoff (--json: read handoff fields from stdin)
   tagteam resume                        Print the context pack (task, constraints, drift)
   tagteam status [--json]               Drift, guardrail and completeness report (exit 2 on drift or guardrail hits)
@@ -185,7 +186,7 @@ async function main() {
     case 'capture': {
       let hook = {};
       let fields;
-      if (opt.auto) hook = parseJson((await readStdin()) || '{}', 'hook');
+      if (opt.auto) hook = normaliseHook(parseJson((await readStdin()) || '{}', 'hook'));
       if (opt.json) fields = HandoffInput.parse(parseJson(await readStdin(), 'handoff'));
       const root = opt.auto ? gitRoot(hook.cwd || process.cwd()) : requireRoot();
       if (!root) return; // hook fired outside a git repo: nothing to save
@@ -204,15 +205,16 @@ async function main() {
     }
 
     case 'resume': {
-      const hook = opt.hook ? parseJson((await readStdin()) || '{}', 'hook') : {};
+      const hook = opt.hook ? normaliseHook(parseJson((await readStdin()) || '{}', 'hook')) : {};
       const root = opt.hook ? gitRoot(hook.cwd || process.cwd()) : requireRoot();
       if (!root || !store.isRegistered(root)) {
         if (!opt.hook) console.log('Project not registered. Run `tagteam init`.');
         return;
       }
       const pack = contextPack(root);
-      // Gemini CLI reads hook output as JSON only; plain text would be ignored.
-      if (opt.hook && opt.agent === 'gemini') return pack && process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: pack } }));
+      // Gemini CLI and Antigravity read hook output as JSON only; plain text would be ignored.
+      const wrapped = opt.hook && pack ? sessionContext(opt.agent, pack) : null;
+      if (wrapped) return process.stdout.write(JSON.stringify(wrapped));
       if (pack) process.stdout.write(pack);
       else if (!opt.hook) console.log('No saved context yet.');
       return;
@@ -247,8 +249,9 @@ async function main() {
     case 'guard': {
       const g = await import('./guard.js');
       if (opt.hook) {
-        // PreToolUse hook: exit 2 with the reason on stderr blocks the tool call and tells the agent why.
-        const hook = parseJson((await readStdin()) || '{}', 'hook');
+        // PreToolUse hook: exit 2 with the reason on stderr (Antigravity: a JSON deny) blocks the tool call and tells the agent why.
+        const hook = normaliseHook(parseJson((await readStdin()) || '{}', 'hook'));
+        const deny = (reason) => denyTool(opt.agent, reason);
         const root = gitRoot(hook.cwd || process.cwd());
         if (!root) return;
         if (['Bash', 'PowerShell', 'run_shell_command'].includes(hook.tool_name)) {
@@ -262,23 +265,15 @@ async function main() {
             const self = g.selfTarget(root, { file_path: abs });
             const rule = self ? null : g.shellBlockingRule(root, abs);
             if (!self && !rule) continue;
-            console.error(self ? g.selfDenyMessage(self) : g.shellDenyMessage(t.path, rule));
-            process.exitCode = 2;
-            return;
+            return deny(self ? g.selfDenyMessage(self) : g.shellDenyMessage(t.path, rule));
           }
           return;
         }
         const self = g.selfTarget(root, { cwd: hook.cwd, ...hook.tool_input });
-        if (self) {
-          console.error(g.selfDenyMessage(self));
-          process.exitCode = 2;
-          return;
-        }
+        if (self) return deny(g.selfDenyMessage(self));
         const file = g.targetPath(root, { cwd: hook.cwd, ...hook.tool_input });
         const rule = g.blockingRule(root, file);
-        if (!rule) return;
-        console.error(g.denyMessage(file, rule));
-        process.exitCode = 2;
+        if (rule) deny(g.denyMessage(file, rule));
         return;
       }
       const root = requireRoot();

@@ -78,9 +78,11 @@ export function buildHandoff({ source, reason, agent, session_id, fields, git, r
 export function capture(root, { source = 'auto', reason = 'manual', agent, session_id, fields, recent_user_messages, transcript_path } = {}) {
   const git = gitState(root); // outside the lock: git can take a while on big repos
   return store.withLock(root, () => {
-    const clean = redactDeep(
-      buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, transcript_path, prev: store.latestHandoff(root) }),
-    );
+    const prev = store.latestHandoff(root);
+    // Hooks that fire every turn (Antigravity's Stop) would otherwise save an identical auto handoff each time.
+    const same = (a, b) => a && b && a.head === b.head && a.diff_hash === b.diff_hash && a.branch === b.branch;
+    if (source === 'auto' && prev?.source === 'auto' && !prev.shared && !recent_user_messages?.length && same(prev.git, git)) return prev;
+    const clean = redactDeep(buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, transcript_path, prev }));
     const saved = store.saveHandoff(root, clean);
     const date = clean.created_at.slice(0, 10);
     for (const d of fields?.decisions ?? []) store.addDecision(root, redactDeep({ date, ...d }));

@@ -63,7 +63,7 @@ export function selfTarget(root, input = {}) {
   if (inside(realPath(path.join(root, '.tagteam')), abs)) return abs;
   // The Claude Code and Gemini CLI settings that hold the guard hook itself.
   const fold = (s) => (CASE_INSENSITIVE ? s.toLowerCase() : s);
-  const hookFiles = [['.claude', 'settings.json'], ['.claude', 'settings.local.json'], ['.gemini', 'settings.json']].map((f) => fold(realPath(path.join(root, ...f))));
+  const hookFiles = [['.claude', 'settings.json'], ['.claude', 'settings.local.json'], ['.gemini', 'settings.json'], ['.agents', 'hooks.json']].map((f) => fold(realPath(path.join(root, ...f))));
   if (hookFiles.includes(fold(abs))) return abs;
   return null;
 }

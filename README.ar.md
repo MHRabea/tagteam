@@ -52,6 +52,7 @@ tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"
 |---|:-:|:-:|:-:|
 | Claude Code | ✅ hook | ✅ hook + MCP | ✅ ملفات + shell |
 | Gemini CLI | ✅ hook | ✅ hook + MCP | ✅ ملفات + shell |
+| Antigravity | ✅ hook | ✅ hook + MCP | ✅ ملفات + shell |
 | Codex | ملف قواعد | MCP / CLI | CI + status |
 | OpenCode | ملف قواعد | ✅ MCP | CI + status |
 | Cursor | ملف قواعد | MCP / CLI | CI + status |

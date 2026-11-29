@@ -62,6 +62,7 @@ Brew and Scoop install Node for you if it is missing.
 |---|:-:|:-:|:-:|---|
 | Claude Code | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.claude/settings.local.json`, `.mcp.json` |
 | Gemini CLI | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.gemini/settings.json`, `GEMINI.md` |
+| Antigravity (CLI, App, IDE) | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.agents/hooks.json`, `.agents/mcp_config.json`, `AGENTS.md` |
 | Codex | rules file | MCP / CLI | CI + status | `AGENTS.md` |
 | OpenCode | rules file | ✅ MCP | CI + status | `AGENTS.md`, `opencode.json` |
 | Cursor | rules file | MCP / CLI | CI + status | `.cursor/rules/tagteam.mdc` |
@@ -296,7 +297,7 @@ tagteam profile add other  --agent custom --command "my-agent --prompt-file {con
 | `tagteam resume` | Print the context pack |
 | `tagteam log` / `tagteam show [id]` | Handoff history |
 | `tagteam constraint` / `tagteam decision` | Add a rule (`--shared`: for the whole team, in the repo) or record a decision |
-| `tagteam install <agent>` | Per-repo wiring: `claude`, `gemini`, `codex`, `opencode`, `cursor`, `cline`, `aider` |
+| `tagteam install <agent>` | Per-repo wiring: `claude`, `gemini`, `antigravity`, `codex`, `opencode`, `cursor`, `cline`, `aider` |
 | `tagteam share [on\|off]` | Team mode: write handoffs to `.tagteam/handoff.json` for teammates |
 | `tagteam report [--base ref]` | Pull request summary: the shared handoff, what changed since it, protected paths touched |
 | `tagteam mcp` | MCP server: `get_context`, `save_handoff`, `add_decision`, `add_constraint`, `update_memory`, `list_handoffs` |

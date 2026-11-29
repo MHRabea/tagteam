@@ -15,7 +15,7 @@ const json = (root, f) => JSON.parse(read(root, f));
 const hook = (root, args, input) => spawnSync(process.execPath, [CLI, ...args], { cwd: root, input: JSON.stringify(input), encoding: 'utf8', env: { ...process.env, TAGTEAM_GUARD: '' } });
 
 test('every documented agent has an installer', () => {
-  assert.deepEqual(Object.keys(INSTALLERS).sort(), ['aider', 'claude', 'cline', 'codex', 'cursor', 'gemini', 'opencode']);
+  assert.deepEqual(Object.keys(INSTALLERS).sort(), ['aider', 'antigravity', 'claude', 'cline', 'codex', 'cursor', 'gemini', 'opencode']);
 });
 
 test('gemini: hooks, MCP and GEMINI.md, idempotent and keeping the user\'s own hooks', () => {

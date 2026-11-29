@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1 (unreleased)
+
+- **Antigravity.** `tagteam install antigravity` wires the CLI (`agy`), the App and the IDE, which share
+  `.agents/hooks.json`, `.agents/mcp_config.json` and `AGENTS.md`. The context is injected at session start, the
+  edit guard covers `write_to_file`, `replace_file_content`, `multi_replace_file_content` and `run_command`
+  (Antigravity blocks with a JSON `decision`, not an exit code), and the git state is saved after every turn,
+  including one cut short by a usage limit. Built from Antigravity's hook docs; not yet run against a live agy.
+- Auto saves skip a handoff identical to the last auto save (same HEAD, diff and branch), so hooks that fire
+  every turn do not fill the history.
+
 ## 0.5.0 (2026-11-29)
 
 - **Four more agents.** `tagteam install gemini|opencode|cline|aider`. Gemini CLI gets the full set: context at

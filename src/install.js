@@ -126,6 +126,40 @@ export function installGemini(root) {
   return [`Hooks + MCP: ${settingsFile}`, `Context:     ${f}`, 'Restart Gemini CLI in this repo. .gemini/settings.json holds no secrets; commit it or add it to .gitignore.'];
 }
 
+// Antigravity (CLI, App and IDE share these files): AGENTS.md, .agents/mcp_config.json and .agents/hooks.json.
+// hooks.json is keyed by hook name, so tagteam owns one entry ("tagteam") and leaves the user's hooks alone.
+// Stop fires after each turn, including one cut short by a usage limit, so the git state is always saved.
+export const ANTIGRAVITY_HOOK = {
+  SessionStart: [{ hooks: [{ type: 'command', command: 'tagteam resume --hook --agent antigravity', timeout: 30 }] }],
+  PreToolUse: [
+    {
+      matcher: 'write_to_file|replace_file_content|multi_replace_file_content|run_command',
+      hooks: [{ type: 'command', command: 'tagteam guard --hook --agent antigravity', timeout: 30 }],
+    },
+  ],
+  Stop: [{ hooks: [{ type: 'command', command: 'tagteam capture --auto --agent antigravity --reason session_end', timeout: 30 }] }],
+};
+
+export function installAntigravity(root) {
+  const hooksFile = path.join(root, '.agents', 'hooks.json');
+  const h = readJson(hooksFile, {});
+  h.tagteam = ANTIGRAVITY_HOOK;
+  writeJson(hooksFile, h);
+  const mcpFile = path.join(root, '.agents', 'mcp_config.json');
+  const m = readJson(mcpFile, {});
+  m.mcpServers ??= {};
+  m.mcpServers.tagteam = mcpEntry();
+  writeJson(mcpFile, m);
+  const f = path.join(root, 'AGENTS.md');
+  writeFile(f, upsertBlock(readText(f), AGENT_BLOCK));
+  return [
+    `Hooks:   ${hooksFile}`,
+    `MCP:     ${mcpFile}`,
+    `Rules:   ${f}`,
+    'Restart Antigravity (agy, the App or the IDE) in this repo; check with /hooks and /mcp.',
+  ];
+}
+
 // OpenCode reads AGENTS.md (shared with Codex) and MCP servers from opencode.json.
 export function installOpenCode(root) {
   const f = path.join(root, 'AGENTS.md');
@@ -175,4 +209,5 @@ export const INSTALLERS = {
   opencode: installOpenCode,
   cline: installCline,
   aider: installAider,
+  antigravity: installAntigravity,
 };

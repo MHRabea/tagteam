@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-11-29)
 
 - `tagteam --version` (and `-v`) prints the installed version. An unknown flag now prints one readable line
   instead of a Node stack trace, and still never fails an agent hook.

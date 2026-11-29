@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **The guard now covers shell commands.** The `PreToolUse` hook also runs on Claude Code's Bash and PowerShell
+  tools and blocks the common ways a command writes, moves or deletes a protected file: redirections, `tee`,
+  `sed -i`, `perl -i`, `rm`, `mv`, `cp`, `dd of=`, `git checkout --` / `restore` / `rm`, and PowerShell's
+  `Set-Content`, `Out-File`, `Remove-Item` and friends. A folder that holds protected files (`rm -rf src`) or a
+  glob that reaches them counts too; heredoc bodies and input redirections do not, and `cd` is followed.
+  Tested with real Claude Code. Run `tagteam install claude` again in a repo to pick up the new hook matcher.
+
 ## 0.3.3 (2026-11-29)
 
 Security: the edit guard could be bypassed. Found in a review.

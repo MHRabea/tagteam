@@ -244,6 +244,22 @@ async function main() {
         const hook = parseJson((await readStdin()) || '{}', 'hook');
         const root = gitRoot(hook.cwd || process.cwd());
         if (!root) return;
+        if (hook.tool_name === 'Bash' || hook.tool_name === 'PowerShell') {
+          const { shellWriteTargets } = await import('./shellguard.js');
+          const os = await import('node:os');
+          const path = await import('node:path');
+          for (const t of shellWriteTargets(hook.tool_input?.command, hook.cwd || root)) {
+            const p = t.path.replace(/^~(?=[\\/]|$)/, os.homedir());
+            const abs = path.resolve(t.cwd, p);
+            const self = g.selfTarget(root, { file_path: abs });
+            const rule = self ? null : g.shellBlockingRule(root, abs);
+            if (!self && !rule) continue;
+            console.error(self ? g.selfDenyMessage(self) : g.shellDenyMessage(t.path, rule));
+            process.exitCode = 2;
+            return;
+          }
+          return;
+        }
         const self = g.selfTarget(root, { cwd: hook.cwd, ...hook.tool_input });
         if (self) {
           console.error(g.selfDenyMessage(self));

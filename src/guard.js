@@ -1,6 +1,6 @@
 // Guard: stop an agent from editing a path a constraint protects, before the edit happens.
-// Runs as a Claude Code PreToolUse hook on Edit/Write/MultiEdit/NotebookEdit. Writes made through a
-// shell (Bash) are not visible here; `tagteam status`, `tagteam check` and the GitHub Action catch those.
+// Runs as a Claude Code PreToolUse hook on Edit/Write/MultiEdit/NotebookEdit, and on Bash/PowerShell through
+// shellguard.js. Writes it cannot see (scripts) are caught by `tagteam status`, `check` and the GitHub Action.
 import fs from 'node:fs';
 import path from 'node:path';
 import * as store from './store.js';
@@ -79,7 +79,53 @@ export function blockingRule(root, file, { caseInsensitive = CASE_INSENSITIVE } 
   return null;
 }
 
-const ASK = 'If the change is really needed, stop and ask the user: only they can lift a rule, from their own terminal.';
+// The literal folder a pattern lives in: "src/payments/**" → "src/payments", "**/*.env" → "".
+const literalPrefix = (p) => {
+  const parts = p.replace(/\\/g, '/').replace(/^\.\//, '').split('/');
+  const fixed = [];
+  for (const part of parts) {
+    if (/[*?[]/.test(part)) break;
+    fixed.push(part);
+  }
+  return fixed.join('/');
+};
+
+// For a path a shell command writes, moves or deletes: the rule it breaks, or null. Beyond blockingRule, a
+// folder that contains protected files (rm -rf src) and a glob that can match them (rm src/*) also count.
+export function shellBlockingRule(root, abs, { caseInsensitive = CASE_INSENSITIVE } = {}) {
+  if (!guardEnabled(root)) return null;
+  const real = realPath(abs);
+  const rel = path.relative(realPath(root), real);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const file = rel.split(path.sep).join('/');
+  const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+  for (const c of store.allConstraints(root)) {
+    if (c.enforce === 'warn' || !c.paths?.length) continue;
+    for (const p of c.paths) {
+      if (file && matchesPath(fold(p), fold(file))) return c;
+      const prefix = fold(literalPrefix(p));
+      const f = fold(file);
+      if (f === '' || f === '*' || prefix === f || prefix.startsWith(`${f}/`)) return c; // the repo, or a folder holding protected files
+      // A glob that matches the protected folder or one of its parents (rm src/*, rm -rf */).
+      if (/[*?[]/.test(f) && prefix) {
+        const parts = prefix.split('/');
+        for (let n = 1; n <= parts.length; n++) if (matchesPath(f.replace(/\/$/, ''), parts.slice(0, n).join('/'))) return c;
+      }
+    }
+  }
+  return null;
+}
+
+export function shellDenyMessage(file, rule) {
+  return [
+    `tagteam blocked this shell command: it writes to, moves or deletes ${file}.`,
+    `That is protected by the rule "${rule.text}" (paths: ${rule.paths.join(', ')}).`,
+    'Do not try to change it another way.',
+    ASK,
+  ].join(' ');
+}
+
+const ASK ='If the change is really needed, stop and ask the user: only they can lift a rule, from their own terminal.';
 
 export function denyMessage(file, rule) {
   return [

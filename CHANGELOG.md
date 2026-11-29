@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-11-29)
 
 - **The guard now covers shell commands.** The `PreToolUse` hook also runs on Claude Code's Bash and PowerShell
   tools and blocks the common ways a command writes, moves or deletes a protected file: redirections, `tee`,

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 0.5.0 (2026-11-29)
 
 - **Four more agents.** `tagteam install gemini|opencode|cline|aider`. Gemini CLI gets the full set: context at
   session start, auto-saves on compress and exit, MCP, and the edit guard on `write_file`, `replace` and

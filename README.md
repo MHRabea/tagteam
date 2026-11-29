@@ -96,7 +96,7 @@ One rule, three layers:
 2. **At handover (detection).** Every agent sees the rule at session start, and `tagteam status` flags any diff that touches those paths (exit code 2). This also catches writes the hook can't see, such as shell commands, and agents without hooks (Codex).
 3. **In CI (gate).** `tagteam check` and the GitHub Action fail a pull request that touches the path (below).
 
-Need to change a protected file yourself? `tagteam guard off` (per repo), make the change, `tagteam guard on`. A rule saved with `--warn-only` warns but never blocks.
+Need to change a protected file yourself? Run `tagteam guard off` in your own terminal (per repo), make the change, then `tagteam guard on`. It refuses to run without a terminal, so an agent cannot switch off its own guard; in CI use `TAGTEAM_GUARD=off`. While a rule is active, agents also cannot edit tagteam's own rules and settings or the `.claude/settings*.json` that runs the hook. Matching ignores letter case on Windows and macOS and follows symlinks. A rule saved with `--warn-only` warns but never blocks.
 
 ### Team rules that also guard your pull requests
 
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.3.2
+      - uses: MHRabea/tagteam@v0.3.3
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.

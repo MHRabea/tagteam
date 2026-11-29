@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.3 (2026-11-29)
+
+Security: the edit guard could be bypassed. Found in a review.
+
+- **Letter case.** On Windows and macOS, `SRC/Payments/gateway.js` is the same file as `src/payments/gateway.js`,
+  but did not match the rule `src/payments/**`. Matching now ignores case on those systems.
+- **Symlinks.** A symlinked folder inside the repo could reach a protected path. The guard now resolves the real
+  path, including for files that do not exist yet.
+- **The agent could switch the guard off.** `tagteam guard off` now refuses to run without a terminal (agents run
+  commands without one), and the block message no longer names it. While a rule is active, agents also cannot
+  edit tagteam's own rules and settings, the repo's `.tagteam/` folder, or the `.claude/settings*.json` that
+  runs the hook.
+
 ## 0.3.2 (2026-11-29)
 
 - `tagteam --version` (and `-v`) prints the installed version. An unknown flag now prints one readable line

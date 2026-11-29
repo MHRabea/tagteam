@@ -16,16 +16,19 @@ function describe(status, now = Date.now()) {
   const lines = [`**${h.title ?? 'Untitled task'}**`, `Saved ${ago(h.created_at, now)} by ${h.agent} (${h.source})${h.shared ? ', shared' : ''}`];
   if (h.next_action) lines.push(`Next: ${h.next_action}`);
   if (h.tests) lines.push(`Tests (claimed): ${h.tests}`);
+  const pending = h.pending_checks ?? [];
+  if (pending.length) lines.push('', '**Not checked yet:**', ...pending.map((c) => `- ${c.check}${c.why ? ` (${c.why})` : ''}`));
+  const unchecked = pending.length ? `, ${pending.length} unchecked` : '';
   if (status.guardrails.length) {
     lines.push('', '**Protected paths touched:**', ...status.guardrails.map((g) => `- ${g.constraint}: ${g.files.join(', ')}`));
     return { level: 'blocked', text: `$(shield) tagteam: ${status.guardrails.length} rule hit`, tooltip: lines.join('\n') };
   }
   if (status.drift.length) {
     lines.push('', '**Drift since the handoff:**', ...status.drift.map((d) => `- ${d}`));
-    return { level: 'stale', text: `$(warning) tagteam: stale (${ago(h.created_at, now)})`, tooltip: lines.join('\n') };
+    return { level: 'stale', text: `$(warning) tagteam: stale (${ago(h.created_at, now)}${unchecked})`, tooltip: lines.join('\n') };
   }
   if (status.gaps.length) lines.push('', ...status.gaps.map((g) => `- ${g}`));
-  return { level: 'ok', text: `$(check) tagteam: fresh (${ago(h.created_at, now)})`, tooltip: lines.join('\n') };
+  return { level: 'ok', text: `$(check) tagteam: fresh (${ago(h.created_at, now)}${unchecked})`, tooltip: lines.join('\n') };
 }
 
 module.exports = { describe, ago };

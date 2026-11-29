@@ -17,6 +17,10 @@
   installed on real macOS and Windows runners in CI.
 - **Benchmark.** `bench/run.mjs` measures whether the next agent continues from the right step, with and without
   the tagteam context, on five scenarios (Claude Code, Codex, Gemini CLI).
+- **Pending checks.** A handoff can list checks that never ran, each with why (`pending_checks`). They are shown
+  at the top of the next agent's context, in `tagteam show`, in the PR comment and in VS Code, and a handoff that
+  says "tests: pass" while checks are pending is flagged, so a pass cannot read as "verified". Suggested by
+  M.Saleh Mohammad Khani.
 - An Arabic README.
 - The guard also protects `.gemini/settings.json`, which runs the Gemini hook.
 

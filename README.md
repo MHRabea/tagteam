@@ -205,6 +205,14 @@ Run this command in the repo? [y/N] y
 ✗ tagteam verify: claimed pass, but the tests FAIL now. The next agent will see this result.
 ```
 
+A pass also only covers what ran. The agent lists checks that still have to run in `pending_checks`, each with the reason it hasn't run, and the next agent sees them first:
+
+```
+## ⚠ Not checked yet — do not treat this work as verified
+- refund path against the payment sandbox (not run: no sandbox key here)
+The test result below says pass, but it does not cover these.
+```
+
 The next agent's context then says what was actually re-run and what it returned, instead of the previous agent's word for it. A test result that was never re-run is labelled as a claim. The command comes from a handoff an agent wrote, so tagteam shows it and asks before running it (`--yes` to skip the prompt for commands you trust), and never runs it on its own.
 
 ### Handoff check

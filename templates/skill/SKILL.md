@@ -31,6 +31,7 @@ Call `save_handoff`. Fill it from what actually happened, not from plans:
 - `next_action`: ONE concrete step someone can start without reading this session.
 - `known_issues`: failing tests by name, errors quoted exactly, open questions.
 - `tests`: the last command you ran and its real result (`pass`, `fail`, or `not_run`).
+- `pending_checks`: each check still to run before the work can be trusted, with why it has not run (`{ check, why }`). A pass only covers what ran, so list these even when tests pass.
 
 If `save_handoff` answers with "Gaps the next agent will hit", fill in the ones you know and save again. Never invent progress or test results. Save a handoff before a long-running or risky step too: if the session dies, the next agent starts from there.
 

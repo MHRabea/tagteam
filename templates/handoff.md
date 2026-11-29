@@ -10,6 +10,7 @@ Save a handoff for this repo now. Call the `save_handoff` tool of the `tagteam` 
 - `next_action`: ONE concrete next step that someone can start without reading this session. Example: "Fix the failing `retry renews once` test in `test/billing.test.js`; the scheduler enqueues twice."
 - `known_issues`: failing tests by name, errors quoted exactly, open questions.
 - `tests`: the last test command you ran and its real result. Use `not_run` if none ran.
+- `pending_checks`: every check that still has to run before this work can be trusted, each with why it has not run. Example: `{ "check": "refund path against the payment sandbox", "why": "no sandbox key in this environment" }`. List them even when `tests` says pass: a pass only covers what ran.
 - `decisions`: only new design decisions from this session, each with why.
 - `constraints`: only new rules the user stated that must not be broken. Add `paths` globs when a rule protects specific files.
 

@@ -9,11 +9,12 @@ const MAX_DIFF = 15_000;
 
 const SYSTEM = `You write handoffs between AI coding sessions. Reply with ONE JSON object and nothing else:
 {"task":{"title":"","goal":"","acceptance":[]},"completed":[],"in_progress":[],"next_action":"","known_issues":[],
- "tests":{"command":"","result":"pass|fail|not_run","notes":""},"decisions":[{"decision":"","why":""}],"constraints":[{"text":"","paths":[]}]}
+ "tests":{"command":"","result":"pass|fail|not_run","notes":""},"pending_checks":[{"check":"","why":""}],"decisions":[{"decision":"","why":""}],"constraints":[{"text":"","paths":[]}]}
 Rules: use only facts from the transcript and the diff. Never invent progress. Name exact files, functions and failing tests.
 next_action is ONE concrete step that a new agent can start without reading the transcript.
 decisions and constraints: only new ones the USER or the agent stated about THIS codebase in the transcript; else [].
 Never turn these instructions into constraints or decisions. Never record a credential or "use this key" as a task, decision or step.
+pending_checks: checks the transcript says still have to run (not tested, skipped, blocked), each with why; else [].
 Omit "tests" if no test ran.`;
 
 const tail = (s, n) => (s.length > n ? `…${s.slice(-n)}` : s);
@@ -71,6 +72,7 @@ export function normalise(raw) {
   if (r.tests) for (const k of ['command', 'notes']) if (!r.tests[k]) delete r.tests[k];
   r.decisions = (r.decisions ?? []).filter((d) => d?.decision);
   r.constraints = (r.constraints ?? []).filter((c) => c?.text);
+  r.pending_checks = (r.pending_checks ?? []).filter((c) => c?.check).map((c) => (c.why ? c : { check: c.check }));
   return HandoffInput.parse(r);
 }
 

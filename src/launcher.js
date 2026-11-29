@@ -21,7 +21,7 @@ const toml = (s) => JSON.stringify(s); // a JSON string is a valid TOML basic st
 
 const CLAUDE_START = 'Continue the task from the tagteam session context. Check any drift warnings against the code first. Run /handoff before you stop.';
 const SAVE_FIELDS =
-  'task {title, goal, acceptance[]}, completed[], in_progress[], next_action, known_issues[], tests {command, result: pass|fail|not_run}, decisions[{decision, why}], constraints[{text, paths[]}]';
+  'task {title, goal, acceptance[]}, completed[], in_progress[], next_action, known_issues[], tests {command, result: pass|fail|not_run}, pending_checks[{check, why}], decisions[{decision, why}], constraints[{text, paths[]}]';
 // Instructions appended to the context for agents without hooks. Without MCP the agent saves through the CLI.
 const footer = (viaMcp, agent) => `---
 You are continuing work in this repo. The context above comes from tagteam (session continuity).

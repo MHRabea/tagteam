@@ -23,6 +23,10 @@ export const handoffFields = {
       notes: z.string().optional(),
     })
     .optional(),
+  pending_checks: z
+    .array(z.object({ check: z.string(), why: z.string().optional() }))
+    .default([])
+    .describe('Checks that still need to run before this work can be trusted (e.g. "refund path against the payment sandbox"), each with why it has not run. List them even when other tests pass'),
   decisions: z
     .array(z.object({ decision: z.string(), why: z.string().optional() }))
     .default([])
@@ -34,7 +38,7 @@ export const handoffFields = {
 };
 export const HandoffInput = z.object(handoffFields);
 
-const AGENT_KEYS = ['task', 'completed', 'in_progress', 'next_action', 'known_issues', 'tests'];
+const AGENT_KEYS = ['task', 'completed', 'in_progress', 'next_action', 'known_issues', 'tests', 'pending_checks'];
 
 export const newId = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-');
 
@@ -169,6 +173,7 @@ export function handoffGaps(h) {
   if (!h.tests) gaps.push('No test status: the next agent cannot tell whether the code currently passes.');
   else if (h.tests.result === 'fail' && !h.known_issues?.length && !h.tests.notes) gaps.push('Tests fail but no failure is described in known_issues or tests.notes.');
   if (!h.completed?.length && !h.in_progress?.length) gaps.push('Nothing listed as completed or in progress.');
+  if (h.tests?.result === 'pass' && h.pending_checks?.length) gaps.push(`Tests are marked pass, but ${h.pending_checks.length} check(s) have not run: "pass" does not cover them.`);
   return gaps;
 }
 
@@ -180,8 +185,9 @@ export function touchedFiles(root, h, now) {
 }
 
 const bullets = (items) => items.map((x) => `- ${x}`).join('\n');
+const checkLine = (c) => `${c.check}${c.why ? ` (not run: ${c.why})` : ''}`;
 
-export function renderHandoff(h) {
+export function renderHandoff(h, { pendingShown = false } = {}) {
   const out = [];
   if (h.task) {
     out.push(`## Current task: ${h.task.title}`);
@@ -196,6 +202,8 @@ export function renderHandoff(h) {
     const t = h.tests;
     out.push(`### Tests\n${t.result}${t.command ? ` — \`${t.command}\`` : ''}${t.notes ? `\n${t.notes}` : ''}`);
   }
+  // The context pack shows these at the top instead.
+  if (h.pending_checks?.length && !pendingShown) out.push(`### ⚠ Not checked yet\n${bullets(h.pending_checks.map(checkLine))}`);
   const g = h.git;
   if (g) {
     const dirty = g.dirty_files.length ? `, uncommitted: ${list(g.dirty_files)}` : ', clean tree';
@@ -224,10 +232,14 @@ export function contextPack(root) {
   if (guard.length) {
     out.push(`## ⚠ Guardrail warnings\n${bullets(guard.map((g) => `"${g.constraint}" — touched: ${list(g.files)}`))}`);
   }
+  if (h?.pending_checks?.length) {
+    const pass = h.tests?.result === 'pass' ? '\nThe test result below says pass, but it does not cover these.' : '';
+    out.push(`## ⚠ Not checked yet — do not treat this work as verified\n${bullets(h.pending_checks.map(checkLine))}${pass}`);
+  }
   if (constraints.length) {
     out.push(`## Constraints (do not violate)\n${bullets(constraints.map((c) => c.text + (c.paths?.length ? ` [${c.paths.join(', ')}]` : '')))}`);
   }
-  if (h) out.push(renderHandoff(h));
+  if (h) out.push(renderHandoff(h, { pendingShown: true }));
   if (h?.tests) {
     const v = readVerification(root);
     out.push(
@@ -287,6 +299,7 @@ export function prReport(root, base) {
   out.push(`**Handoff:** ${h.task?.title ?? '(no title)'} (${h.agent}, ${h.created_at.slice(0, 16).replace('T', ' ')} UTC)`);
   if (h.next_action) out.push(`**Next action:** ${h.next_action}`);
   if (h.tests) out.push(`**Tests (claimed by the agent):** ${h.tests.result}${h.tests.command ? `, ${code(h.tests.command)}` : ''}`);
+  if (h.pending_checks?.length) out.push(`**⚠ Not checked yet**\n${bullets(h.pending_checks.map(checkLine))}`);
   if (h.known_issues?.length) out.push(`**Known issues**\n${bullets(h.known_issues)}`);
   const head = h.git?.head;
   if (head) {
@@ -303,7 +316,7 @@ export function statusJson(root) {
   const h = store.latestHandoff(root);
   const now = gitState(root);
   return {
-    handoff: h ? { id: h.id, created_at: h.created_at, source: h.source, agent: h.agent, shared: Boolean(h.shared), title: h.task?.title ?? null, next_action: h.next_action ?? null, tests: h.tests?.result ?? null } : null,
+    handoff: h ? { id: h.id, created_at: h.created_at, source: h.source, agent: h.agent, shared: Boolean(h.shared), title: h.task?.title ?? null, next_action: h.next_action ?? null, tests: h.tests?.result ?? null, pending_checks: h.pending_checks ?? [] } : null,
     drift: h ? computeDrift(root, h, now) : [],
     guardrails: checkGuardrails(store.allConstraints(root), touchedFiles(root, h, now)),
     gaps: handoffGaps(h),

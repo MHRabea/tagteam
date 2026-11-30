@@ -4,30 +4,34 @@
 
 [العربية](README.ar.md) · English
 
-**When your AI coding agent stops mid-task, the next one picks up from the exact next step, and is told what changed since. Rules you set are enforced: in the session, at handover, and in CI.**
+### Your AI coding agent stopped mid-task. The next one continues from the exact next step.
 
-Claude Code hits its usage limit. tagteam saves a structured handoff (task, what's done, the ONE next step, rules, test status), stamps it with the git state, and starts your next agent with it: Claude Code on another provider like DeepSeek, Codex, or any command. If the code changed in between, the next agent is warned before it trusts the handoff.
+Usage limit, crash, `/compact` or a closed window: tagteam saves a short, git-checked handoff and starts the next session (or the next agent) with it. Rules you set can't be broken along the way.
 
-```powershell
-npm i -g tagteam-ai                     # or: brew / scoop, see "Install" below
-tagteam profile add claude
-tagteam profile add deepseek --key      # or any provider you already pay for
-tagteam --auto-switch                   # on a usage limit, continue on the next profile by itself
-```
+- **No re-explaining.** The next session gets the task, what's done, the ONE next step, test status and what was *not* checked yet.
+- **No stale plans.** The handoff is compared with git first: "2 new commits since the handoff, touching 3 files".
+- **Rules that hold.** "Don't touch `src/payments/**`" is blocked during the session (file edits and shell writes, in Claude Code, Gemini CLI and Antigravity), flagged at handover, and fails the pull request in CI.
 
-**Just want Claude Code to stop editing files you care about?** Three commands, no profiles needed:
+Works with **Claude Code, Codex, Gemini CLI, Antigravity, Cursor, OpenCode, Cline and Aider**, on your own logins and keys. Local, free, Apache-2.0.
 
 ```powershell
-npm i -g tagteam-ai                     # global install: the hook calls `tagteam`
-tagteam install claude                  # in your repo: adds the hooks (.claude/settings.local.json) and the MCP server (.mcp.json)
-tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"
+npm i -g tagteam-ai          # or brew / scoop, see "Install"
+tagteam install claude       # in your repo; or gemini, antigravity, codex, cursor, opencode, cline, aider
 ```
 
-Restart Claude Code in the repo. From then on an Edit or Write to `src/payments/**` is refused before it happens, and the agent is told which rule blocked it ([see it in a real session](#guardrails-blocked-in-the-session-flagged-at-handover-failed-in-ci)). Add `--shared` to commit the rule for your team and enforce it on pull requests too.
+Restart your agent in the repo. That's it: handoffs are saved and loaded from now on. Add a rule with `tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"`.
 
 ![tagteam live run: real Claude Code fixes step 1 and saves a handoff, real Codex continues with step 2, real Claude Code picks it back up from Codex's handoff and writes the tests; 5/5 pass and the protected gateway file is untouched](https://raw.githubusercontent.com/MHRabea/tagteam/main/docs/switch.gif)
 
 <sub>A live run on one task: real Claude Code (2.1.330) → real Codex (0.172) → real Claude Code, through tagteam. The handoff, the agents' replies (excerpts, cut where marked …) and the command output are as they happened. An earlier demo with the summarizer writing the handoff after a usage limit: [docs/demo.gif](docs/demo.gif).</sub>
+
+**Switch agents automatically when one hits its limit:**
+
+```powershell
+tagteam profile add claude
+tagteam profile add deepseek --key      # or codex on your ChatGPT login, or any provider you already pay for
+tagteam --auto-switch                   # run this instead of `claude`; on a usage limit, the next profile continues
+```
 
 If tagteam saves you from re-explaining a project, a ⭐ on GitHub helps other developers find it.
 

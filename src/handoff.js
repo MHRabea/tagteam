@@ -1,7 +1,7 @@
 // Handoff model: capture, drift + guardrail checks, and the context pack rendered for agents.
 import { z } from 'zod';
 import * as store from './store.js';
-import { gitState, isAncestor, commitsSince, filesChangedSince, filesChangedInRange } from './git.js';
+import { gitState, isAncestor, commitsSince, filesChangedSince, filesChangedInRange, tryGit } from './git.js';
 import { redactDeep } from './redact.js';
 import { readVerification } from './verify.js';
 
@@ -274,14 +274,55 @@ export function statusReport(root) {
   return { text: out.filter(Boolean).join('\n'), ok: !drift.length && !guard.length, gaps };
 }
 
+// The repo's shared rules as they were at <ref>; null when the file did not exist there.
+function sharedRulesAt(root, ref) {
+  const text = tryGit(root, 'show', `${ref}:.tagteam/constraints.json`);
+  if (text === null) return null;
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) ? list.filter((c) => c && typeof c.text === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
+const ruleKey = (c) => JSON.stringify([c.text, [...(c.paths ?? [])].sort(), c.enforce ?? 'block']);
+
+// Base rules the branch removed or changed (other paths, or block → warn). New rules are not counted.
+export function weakenedRules(before, after) {
+  const now = new Set(after.map(ruleKey));
+  return before.filter((c) => !now.has(ruleKey(c)));
+}
+
 // CI check: files changed between <base> and HEAD (plus uncommitted ones) against the repo's shared
 // constraints and, if present, local ones. Needs no saved handoff, so it works on a fresh checkout.
+// The shared rules come from where the branch left <base>, not from the branch itself, so a pull request
+// cannot loosen a rule and break it in the same change; a branch that removes or loosens a rule is flagged.
 export function checkRange(root, base) {
   const committed = filesChangedInRange(root, base);
   if (committed === null) throw new Error(`Cannot diff against "${base}". In CI, check out with fetch-depth: 0 (or fetch the base commit).`);
   const files = [...new Set([...committed, ...gitState(root).dirty_files])];
-  const constraints = store.allConstraints(root);
-  return { files, constraints, violations: checkGuardrails(constraints, files) };
+  const forkPoint = tryGit(root, 'merge-base', base, 'HEAD');
+  const baseRules = forkPoint ? sharedRulesAt(root, forkPoint) : null;
+  let constraints = store.allConstraints(root);
+  const violations = [];
+  if (baseRules) {
+    const local = store.readConstraints(root);
+    const seen = new Set(baseRules.map((c) => c.text));
+    // Base rules, plus rules the branch adds (a new rule can only make the check stricter), plus local ones.
+    const added = store.readSharedConstraints(root).filter((c) => !seen.has(c.text));
+    for (const c of added) seen.add(c.text);
+    constraints = [...baseRules.map((c) => ({ ...c, shared: true })), ...added.map((c) => ({ ...c, shared: true })), ...local.filter((c) => !seen.has(c.text))];
+    const weakened = weakenedRules(baseRules, store.readSharedConstraints(root));
+    if (weakened.length) {
+      violations.push({
+        constraint: `This branch removes or loosens shared rule(s): ${weakened.map((c) => `"${c.text}"`).join(', ')}. Changing the repo's rules needs its own review.`,
+        files: ['.tagteam/constraints.json'],
+      });
+    }
+  }
+  violations.push(...checkGuardrails(constraints, files));
+  return { files, constraints, violations };
 }
 
 // Markdown for a pull request comment: the shared handoff, what changed since it, and constraint hits.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.2 (2026-12-01)
+
+Two gaps found by Filopateer Rizk while testing.
+
+- **A pull request could loosen a rule and break it in the same change.** `tagteam check` and the GitHub Action
+  read the shared rules from the branch itself. They now read them from where the branch left the base, so the
+  base's rules always apply. A branch that removes a rule, narrows its paths or makes it warn-only is flagged as a
+  violation of its own: changing the repo's rules needs its own review. New rules a branch adds still apply.
+- **Edits to untracked files were not drift.** The drift check hashed the tracked diff and the list of changed
+  files, but not the contents of files that were never committed. Their contents are now part of the hash (files
+  over 1 MB, or past the first 500, by size and modification time), so editing a new file after the handoff warns
+  the next agent.
+
 ## 0.5.1 (2026-11-29)
 
 - **Antigravity.** `tagteam install antigravity` wires the CLI (`agy`), the App and the IDE, which share

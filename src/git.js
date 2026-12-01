@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 export function git(cwd, ...args) {
@@ -39,6 +40,21 @@ export function parseStatusZ(out) {
   return files;
 }
 
+const UNTRACKED_MAX_FILES = 500;
+const UNTRACKED_MAX_BYTES = 1024 * 1024;
+
+// Untracked paths ("??" entries) from `git status --porcelain=v1 -z`.
+export function untrackedFiles(out) {
+  const parts = out.split('\0').filter(Boolean);
+  const files = [];
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    if (entry.startsWith('??')) files.push(entry.slice(3));
+    if (entry[0] === 'R' || entry[0] === 'C') i++;
+  }
+  return files;
+}
+
 export function gitState(root) {
   const head = tryGit(root, 'rev-parse', 'HEAD');
   const branch = tryGit(root, 'symbolic-ref', '--short', 'HEAD') ?? (head ? 'DETACHED' : null);
@@ -46,8 +62,20 @@ export function gitState(root) {
   const diffArgs = head ? ['diff', 'HEAD'] : ['diff'];
   const diff = tryGit(root, ...diffArgs) ?? '';
   const stat = tryGit(root, ...diffArgs, '--shortstat') ?? '';
-  // shortcut: hash covers tracked diff + status list, not untracked file contents; hash those if edits to new files must count as drift.
-  const diff_hash = createHash('sha1').update(diff).update('\0').update(status).digest('hex').slice(0, 16);
+  // `git diff` leaves out untracked files, so their contents are hashed too: an edit to a new, never-committed
+  // file after the handoff counts as drift. Very large or very many files are hashed by size and mtime instead.
+  const hash = createHash('sha1').update(diff).update('\0').update(status);
+  untrackedFiles(status).forEach((f, i) => {
+    hash.update('\0').update(f).update('\0');
+    try {
+      const abs = path.join(root, f);
+      const st = fs.statSync(abs);
+      if (!st.isFile()) return;
+      if (i < UNTRACKED_MAX_FILES && st.size <= UNTRACKED_MAX_BYTES) hash.update(fs.readFileSync(abs));
+      else hash.update(`${st.size}:${st.mtimeMs}`);
+    } catch {}
+  });
+  const diff_hash = hash.digest('hex').slice(0, 16);
   return { branch, head, dirty_files: parseStatusZ(status), diff_stat: stat.trim(), diff_hash };
 }
 

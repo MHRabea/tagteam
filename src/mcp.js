@@ -24,7 +24,7 @@ export async function startMcp(cwd) {
   server.registerTool(
     'get_context',
     { description: 'Current task, constraints, decisions, project memory and drift warnings for this repo. Call at session start.' },
-    async () => text(contextPack(root) || 'No saved context yet for this repo.'),
+    async () => text(contextPack(root, { maxChars: Infinity }) || 'No saved context yet for this repo.'),
   );
 
   server.registerTool(

@@ -189,17 +189,23 @@ export function touchedFiles(root, h, now) {
 const bullets = (items) => items.map((x) => `- ${x}`).join('\n');
 const checkLine = (c) => `${c.check}${c.why ? ` (not run: ${c.why})` : ''}`;
 
-export function renderHandoff(h, { pendingShown = false } = {}) {
+// compact: for a context pack that must fit a hook's output limit. Long lists keep their last items (the most
+// recent work), and the auto-captured user messages are left out.
+export function renderHandoff(h, { pendingShown = false, compact = false } = {}) {
+  const items = (xs) => {
+    if (!compact || xs.length <= COMPACT_ITEMS) return bullets(xs);
+    return `- (${xs.length - COMPACT_ITEMS} earlier, see \`tagteam show\`)\n${bullets(xs.slice(-COMPACT_ITEMS))}`;
+  };
   const out = [];
   if (h.task) {
     out.push(`## Current task: ${h.task.title}`);
     if (h.task.goal) out.push(`Goal: ${h.task.goal}`);
     if (h.task.acceptance?.length) out.push(`Acceptance:\n${bullets(h.task.acceptance)}`);
   }
-  if (h.completed?.length) out.push(`### Completed\n${bullets(h.completed)}`);
-  if (h.in_progress?.length) out.push(`### In progress\n${bullets(h.in_progress)}`);
+  if (h.completed?.length) out.push(`### Completed\n${items(h.completed)}`);
+  if (h.in_progress?.length) out.push(`### In progress\n${items(h.in_progress)}`);
   if (h.next_action) out.push(`### Next action\n${h.next_action}`);
-  if (h.known_issues?.length) out.push(`### Known issues\n${bullets(h.known_issues)}`);
+  if (h.known_issues?.length) out.push(`### Known issues\n${items(h.known_issues)}`);
   if (h.tests) {
     const t = h.tests;
     out.push(`### Tests\n${t.result}${t.command ? ` — \`${t.command}\`` : ''}${t.notes ? `\n${t.notes}` : ''}`);
@@ -211,7 +217,7 @@ export function renderHandoff(h, { pendingShown = false } = {}) {
     const dirty = g.dirty_files.length ? `, uncommitted: ${list(g.dirty_files)}` : ', clean tree';
     out.push(`### Git at save\n${g.branch ?? 'no branch'} @ ${short(g.head)}${dirty}${g.diff_stat ? ` (${g.diff_stat})` : ''}`);
   }
-  if (h.recent_user_messages?.length) {
+  if (h.recent_user_messages?.length && !compact) {
     out.push(`### Last user messages (auto capture)\n${bullets(h.recent_user_messages.map((m) => m.replace(/\s+/g, ' ')))}`);
   }
   const by = (h.carried_from ? `task fields from ${h.carried_from}` : `${h.source}, ${h.agent}`) + (h.shared ? '; shared in .tagteam/handoff.json' : '');
@@ -219,7 +225,47 @@ export function renderHandoff(h, { pendingShown = false } = {}) {
   return out.join('\n\n');
 }
 
-export function contextPack(root) {
+// Claude Code passes at most 10,000 characters of a hook's output to the model; past that it shows only a ~2 KB
+// preview, so the handoff would silently arrive cut. Hook output stays under this, with room to spare.
+export const HOOK_MAX_CHARS = 9000;
+const COMPACT_ITEMS = 10;
+const MIN_SECTION_CHARS = 200;
+
+// Cut text to at most n characters, at a line break when there is one.
+function cutLines(text, n) {
+  if (text.length <= n) return text;
+  const cut = text.slice(0, Math.max(0, n - 2));
+  const nl = cut.lastIndexOf('\n');
+  return `${nl > n / 2 ? cut.slice(0, nl) : cut}\n…`;
+}
+
+// Sections in display order, each with a priority (0 always kept; higher numbers are cut first) and a name for
+// the note that says what was cut. Cuts from the lowest priority up, and from the end of the pack backwards, so
+// warnings, rules and the next step are the last to go.
+function fitSections(sections, max) {
+  const size = () => sections.reduce((n, s) => n + s.text.length + 2, 0);
+  if (size() <= max) return { sections, cut: [] };
+  const NOTE = 300;
+  const cut = [];
+  const prios = [...new Set(sections.map((s) => s.prio))].filter((p) => p > 0).sort((a, b) => b - a);
+  for (const p of prios) {
+    for (let i = sections.length - 1; i >= 0; i--) {
+      const over = size() + NOTE - max;
+      if (over <= 0) break;
+      const s = sections[i];
+      if (s.prio !== p) continue;
+      const keep = s.text.length - over;
+      if (keep >= MIN_SECTION_CHARS) sections[i] = { ...s, text: cutLines(s.text, keep) };
+      else sections.splice(i, 1);
+      cut.unshift(s.name);
+    }
+  }
+  return { sections, cut };
+}
+
+// maxChars: the output limit of the channel the pack goes through. Hooks and launch prompts use HOOK_MAX_CHARS;
+// the MCP get_context tool, which has no such limit, passes Infinity for the full context.
+export function contextPack(root, { maxChars = HOOK_MAX_CHARS } = {}) {
   const h = store.latestHandoff(root);
   const now = gitState(root);
   const constraints = store.allConstraints(root);
@@ -229,36 +275,58 @@ export function contextPack(root) {
   const guard = checkGuardrails(constraints, touchedFiles(root, h, now));
   const gaps = handoffGaps(h);
 
-  const out = [];
-  if (drift.length) out.push(`## ⚠ Drift since handoff — verify before trusting it\n${bullets(drift)}`);
-  if (guard.length) {
-    out.push(`## ⚠ Guardrail warnings\n${bullets(guard.map((g) => `"${g.constraint}" — touched: ${list(g.files)}`))}`);
-  }
-  if (h?.pending_checks?.length) {
-    const pass = h.tests?.result === 'pass' ? '\nThe test result below says pass, but it does not cover these.' : '';
-    out.push(`## ⚠ Not checked yet — do not treat this work as verified\n${bullets(h.pending_checks.map(checkLine))}${pass}`);
-  }
-  if (constraints.length) {
-    out.push(`## Constraints (do not violate)\n${bullets(constraints.map((c) => c.text + (c.paths?.length ? ` [${c.paths.join(', ')}]` : '')))}`);
-  }
-  if (h) out.push(renderHandoff(h, { pendingShown: true }));
-  if (h?.tests) {
-    const v = readVerification(root);
-    out.push(
-      v?.handoff_id === h.id
-        ? `### Test check (re-run by tagteam verify, ${v.at.slice(0, 16).replace('T', ' ')} at ${short(v.head)})\n\`${v.command}\`: ${v.actual === 'unknown' ? 'COULD NOT RUN' : v.actual.toUpperCase()}. ${v.verdict}.`
-        : `_The test result above is what the previous agent claimed; it has not been re-run. Run the tests before relying on it._`,
-    );
-  }
-  if (gaps.length) out.push(`### Handoff gaps — confirm these with the code or the user before relying on the handoff\n${bullets(gaps)}`);
-  if (decisions.length) {
-    out.push(`## Recent decisions\n${bullets(decisions.slice(-10).map((d) => `${d.date}: ${d.decision}${d.why ? ` — ${d.why}` : ''}`))}`);
-  }
-  if (memory && memory !== store.MEMORY_TEMPLATE.trim()) out.push(memory);
-  if (!out.length) return '';
-  out.unshift('# Session context (tagteam)');
-  out.push('Before you stop, save a handoff with /handoff (or the tagteam MCP tool save_handoff).');
-  return out.join('\n\n') + '\n';
+  const build = (compact) => {
+    const out = [];
+    const add = (name, prio, text) => out.push({ name, prio, text });
+    if (drift.length) add('drift', 1, `## ⚠ Drift since handoff — verify before trusting it\n${bullets(drift)}`);
+    if (guard.length) {
+      add('guardrail warnings', 1, `## ⚠ Guardrail warnings\n${bullets(guard.map((g) => `"${g.constraint}" — touched: ${list(g.files)}`))}`);
+    }
+    if (h?.pending_checks?.length) {
+      const pass = h.tests?.result === 'pass' ? '\nThe test result below says pass, but it does not cover these.' : '';
+      add('pending checks', 1, `## ⚠ Not checked yet — do not treat this work as verified\n${bullets(h.pending_checks.map(checkLine))}${pass}`);
+    }
+    if (constraints.length) {
+      add('constraints', 1, `## Constraints (do not violate)\n${bullets(constraints.map((c) => c.text + (c.paths?.length ? ` [${c.paths.join(', ')}]` : '')))}`);
+    }
+    if (h) add('handoff', 1, renderHandoff(h, { pendingShown: true, compact }));
+    if (h?.tests) {
+      const v = readVerification(root);
+      add(
+        'test check',
+        2,
+        v?.handoff_id === h.id
+          ? `### Test check (re-run by tagteam verify, ${v.at.slice(0, 16).replace('T', ' ')} at ${short(v.head)})\n\`${v.command}\`: ${v.actual === 'unknown' ? 'COULD NOT RUN' : v.actual.toUpperCase()}. ${v.verdict}.`
+          : `_The test result above is what the previous agent claimed; it has not been re-run. Run the tests before relying on it._`,
+      );
+    }
+    if (gaps.length) add('handoff gaps', 2, `### Handoff gaps — confirm these with the code or the user before relying on the handoff\n${bullets(gaps)}`);
+    if (decisions.length) {
+      add('decisions', 3, `## Recent decisions\n${bullets(decisions.slice(-10).map((d) => `${d.date}: ${d.decision}${d.why ? ` — ${d.why}` : ''}`))}`);
+    }
+    if (memory && memory !== store.MEMORY_TEMPLATE.trim()) add('project memory', 4, memory);
+    if (!out.length) return out;
+    out.unshift({ name: 'header', prio: 0, text: '# Session context (tagteam)' });
+    out.push({ name: 'footer', prio: 0, text: 'Before you stop, save a handoff with /handoff (or the tagteam MCP tool save_handoff).' });
+    return out;
+  };
+
+  let sections = build(false);
+  if (!sections.length) return '';
+  const join = (xs) => xs.map((s) => s.text).join('\n\n') + '\n';
+  if (join(sections).length <= maxChars) return join(sections);
+
+  const full = sections;
+  const compact = build(true);
+  const shortened = compact.some((s, i) => s.text !== full[i].text) ? ['older handoff items'] : [];
+  const fitted = fitSections(compact, maxChars);
+  const what = [...shortened, ...fitted.cut].join(', ');
+  const note = `_Shortened to fit the agent's context limit (${what}). The full context: \`tagteam show\`, \`tagteam log\`, or the tagteam MCP tool get_context._`;
+  sections = fitted.sections;
+  sections.splice(sections.length - 1, 0, { name: 'note', prio: 0, text: note });
+  // Kept sections alone can still be too long (a huge task or rule list): cut the end as a last resort.
+  const text = join(sections);
+  return text.length <= maxChars ? text : `${cutLines(text, maxChars - 1)}\n`;
 }
 
 export function statusReport(root) {

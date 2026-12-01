@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.3 (2026-12-01)
+
+- **The session context now fits Claude Code's hook output limit.** Claude Code passes at most 10,000
+  characters of a hook's output to the model; past that it shows only a ~2 KB preview, so a large project
+  memory or a long handoff arrived cut, and the next step could be lost. The context pack now stays under 9,000
+  characters: warnings, rules, pending checks and the next action are kept whole, long handoff lists keep their
+  latest 10 items, and project memory and decisions are cut first. A note says what was shortened. The MCP
+  `get_context` tool still returns everything. Pointed out in a post about the CFQM plugin.
+
 ## 0.5.2 (2026-12-01)
 
 Two gaps found by Filopateer Rizk while testing.

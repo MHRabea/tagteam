@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { gitRoot } from './git.js';
 
 // Harness-injected text (slash-command wrappers, reminders, Codex environment context).
 const WRAPPER = /^<(command-|local-command|system-reminder|user-prompt-submit-hook|bash-|environment_context|user_instructions|turn_aborted)/;
@@ -50,11 +51,37 @@ export function readTranscript(file) {
   return out;
 }
 
-export function recentUserMessages(file, n = 5, max = 500) {
-  return readTranscript(file)
+export function recentUserMessages(file, n = 5, max = 500, messages = readTranscript(file)) {
+  return messages
     .filter((m) => m.role === 'user')
     .slice(-n)
     .map((m) => (m.text.length > max ? `${m.text.slice(0, max)}…` : m.text));
+}
+
+// Explicit import for an already running session. Match transcript metadata before
+// importing any text, and keep only bounded user messages in the local handoff.
+export function attachedMessages(file, sessionId, root) {
+  const entries = fs.readFileSync(file, 'utf8').split('\n').flatMap((line) => {
+    try { return [JSON.parse(line)]; } catch { return []; }
+  });
+  const matches = new Map();
+  const matchesRoot = (cwd) => {
+    if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return false;
+    if (!matches.has(cwd)) matches.set(cwd, gitRoot(cwd) === root);
+    return matches.get(cwd);
+  };
+  const meta = entries.find((line) => line?.type === 'session_meta');
+  const matching = meta
+    ? (meta.payload?.id === sessionId && matchesRoot(meta.payload.cwd) ? entries : [])
+    : entries.filter((line) => line?.sessionId === sessionId && matchesRoot(line.cwd));
+  if (!matching.length) throw new Error('Transcript metadata does not match the selected session ID and checkout.');
+  const messages = matching.flatMap((line) => {
+    const message = line && entry(line);
+    const value = message?.text?.trim();
+    return message?.role === 'user' && value && !WRAPPER.test(value) ? [value.slice(0, 500)] : [];
+  }).slice(-5);
+  if (!messages.length) throw new Error('The selected transcript has no readable user messages.');
+  return messages;
 }
 
 // Newest Codex rollout file written since `since` (ms). Newer Codex builds may keep history in SQLite only: then null.

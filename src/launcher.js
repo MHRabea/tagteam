@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline/promises';
-import { home, projectId, latestHandoff, writeJson, writeFile } from './store.js';
+import { home, projectId, latestHandoff, validateTaskId, writeJson, writeFile } from './store.js';
 import { gitState } from './git.js';
 import { capture, contextPack } from './handoff.js';
 import { mergeHook, HOOKS } from './install.js';
@@ -63,7 +63,11 @@ export function resolveCommand(name) {
 }
 
 function teamEnv(root) {
-  return { TAGTEAM_ROOT: root, ...(process.env.TAGTEAM_HOME ? { TAGTEAM_HOME: process.env.TAGTEAM_HOME } : {}) };
+  return {
+    TAGTEAM_ROOT: root,
+    ...(process.env.TAGTEAM_HOME ? { TAGTEAM_HOME: process.env.TAGTEAM_HOME } : {}),
+    ...(process.env.TAGTEAM_TASK !== undefined ? { TAGTEAM_TASK: validateTaskId(process.env.TAGTEAM_TASK) } : {}),
+  };
 }
 
 // Hooks + MCP for Claude Code passed with --settings / --mcp-config instead of files in the repo.
@@ -74,8 +78,9 @@ export function claudeRuntime(root) {
   const s = {};
   for (const [event, matcher, command] of HOOKS) mergeHook(s, event, matcher, command);
   writeJson(settings, s);
-  const mcp = path.join(dir, `claude-mcp-${projectId(root)}.json`);
-  writeJson(mcp, { mcpServers: { tagteam: { command: process.execPath, args: [CLI, 'mcp'], env: teamEnv(root) } } });
+  const env = teamEnv(root);
+  const mcp = path.join(dir, `claude-mcp-${projectId(root)}${env.TAGTEAM_TASK ? `-${env.TAGTEAM_TASK}` : ''}.json`);
+  writeJson(mcp, { mcpServers: { tagteam: { command: process.execPath, args: [CLI, 'mcp'], env } } });
 
   // The /handoff command and the tagteam skill live at user level, so they work in every repo
   // and nothing is written into the user's repo.
@@ -106,7 +111,7 @@ export function cleanEnv(base, p) {
   return out;
 }
 
-export function buildLaunch(p, root, key, name = p.agent) {
+export function buildLaunch(p, root, key, name = p.agent, addDirs = []) {
   const env = { ...cleanEnv(process.env, p), ...p.env, ...teamEnv(root) };
   const pack = contextPack(root);
   const hasTask = Boolean(latestHandoff(root)?.task);
@@ -144,6 +149,7 @@ export function buildLaunch(p, root, key, name = p.agent) {
     } else {
       args.push('--add-dir', home()); // let `tagteam capture` write its data from inside the sandbox
     }
+    for (const dir of addDirs) args.push('--add-dir', path.resolve(dir));
     for (const f of p.codex?.disable ?? []) args.push('--disable', f);
     for (const kv of p.codex?.config ?? []) c(kv);
     if (p.model) args.push('-m', p.model);
@@ -152,7 +158,8 @@ export function buildLaunch(p, root, key, name = p.agent) {
   }
 
   // custom: the user's own command line; {context_file} is replaced with a file holding the context pack.
-  const ctxFile = path.join(home(), 'runtime', `context-${projectId(root)}.md`);
+  const taskSuffix = process.env.TAGTEAM_TASK ? `-${validateTaskId(process.env.TAGTEAM_TASK)}` : '';
+  const ctxFile = path.join(home(), 'runtime', `context-${projectId(root)}${taskSuffix}.md`);
   writeFile(ctxFile, `${pack}\n\n${footer(false, name)}\n`);
   if (p.keyEnv) env[p.keyEnv] = key;
   // The path goes through an env var, never into the command text, so no character in it can be run by the shell.
@@ -196,7 +203,8 @@ export function agentSavedSince(h, started) {
 export function sessionTranscript(p, started, latest) {
   const fresh = latest && Date.parse(latest.created_at) >= started;
   if (p.agent === 'claude') return fresh ? latest.transcript_path ?? null : null;
-  if (p.agent === 'codex') return findCodexTranscript(started);
+  if (p.agent === 'codex' && fresh && latest.session_id && latest.agent === 'codex') return latest.transcript_path ?? null;
+  if (p.agent === 'codex' && !process.env.TAGTEAM_TASK) return findCodexTranscript(started);
   return null;
 }
 
@@ -245,7 +253,7 @@ async function askNext(cfg, next) {
 // ask and log are replaceable so the whole loop can run under test without a terminal.
 // autoSwitch: when the session ended on a usage/rate limit, start the next profile without asking.
 // Each profile is auto-skipped at most once per run, so a chain where every provider is limited stops and asks.
-export async function run(root, { profile, summary = true, autoSwitch = false, ask = askNext, log = console.log } = {}) {
+export async function run(root, { profile, summary = true, autoSwitch = false, addDirs = [], ask = askNext, log = console.log } = {}) {
   const cfg = readConfig();
   if (!Object.keys(cfg.profiles).length) throw new Error('No profiles yet. Start with: tagteam profile add claude');
   let name = profile || cfg.chain[0];
@@ -259,11 +267,13 @@ export async function run(root, { profile, summary = true, autoSwitch = false, a
 
     const started = Date.now();
     log(`\n▶ tagteam: starting ${name} (${p.agent}) in ${root}`);
-    const code = await launch(buildLaunch(p, root, key, name), root);
+    if (addDirs.length && p.agent === 'codex') log(`tagteam: requesting Codex write access to ${addDirs.map((dir) => path.resolve(dir)).join(', ')}`);
+    const code = await launch(buildLaunch(p, root, key, name, addDirs), root);
     log(`\n■ tagteam: ${name} exited (code ${code}).`);
     const h = await ensureHandoff(root, { name, p, started, summary, cfg, log });
     const next = nextInChain(cfg.chain, name);
-    const tp = sessionTranscript(p, started, latestHandoff(root)) ?? h?.transcript_path ?? null;
+    const tp = sessionTranscript(p, started, latestHandoff(root)) ??
+      (h && Date.parse(h.created_at) >= started ? h.transcript_path ?? null : null);
     const limit = tp ? detectLimit(tp) : null;
     if (limit) {
       limited.add(name);

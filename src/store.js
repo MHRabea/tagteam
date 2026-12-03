@@ -43,6 +43,14 @@ export const MEMORY_TEMPLATE = `# Project memory
 
 export const isRegistered = (root) => fs.existsSync(file(root, 'project.json'));
 
+export function registeredRoots() {
+  const projects = path.join(home(), 'projects');
+  if (!fs.existsSync(projects)) return [];
+  return fs.readdirSync(projects, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .map((entry) => readJson(path.join(projects, entry.name, 'project.json'), null)?.root)
+    .filter((root) => typeof root === 'string' && path.isAbsolute(root)).sort();
+}
+
 export function ensureProject(root, remote = null) {
   const existing = readJson(file(root, 'project.json'), null);
   if (existing) return existing;
@@ -94,7 +102,7 @@ export function addSharedConstraint(root, c) {
 // Opt-in shared handoff, committed with the repo so a teammate (or their agent) continues from it.
 // Private fields stay local: the user's own messages, the transcript path and the session id.
 export const sharedHandoffFile = (root) => path.join(root, '.tagteam', 'handoff.json');
-const PRIVATE = ['recent_user_messages', 'transcript_path', 'session_id'];
+const PRIVATE = ['recent_user_messages', 'recent_assistant_message', 'transcript_path', 'session_id'];
 
 export function writeSharedHandoff(root, h) {
   const out = Object.fromEntries(Object.entries(h).filter(([k]) => !PRIVATE.includes(k)));
@@ -181,26 +189,65 @@ export function migrate(h) {
 }
 
 // Returns the saved handoff. Two saves in the same millisecond get distinct ids (-2, -3, ...).
+export function localTimestamp(timestamp) {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return timestamp;
+  const minutes = -date.getTimezoneOffset();
+  const offset = Math.abs(minutes);
+  const pad = (number) => String(number).padStart(2, '0');
+  const local = new Date(date.getTime() + minutes * 60_000).toISOString().slice(0, -1);
+  return `${local}${minutes < 0 ? '-' : '+'}${pad(Math.floor(offset / 60))}:${pad(offset % 60)}`;
+}
+
 export function saveHandoff(root, h) {
   let id = h.id;
   for (let n = 2; fs.existsSync(file(root, 'handoffs', `${id}.json`)); n++) id = `${h.id}-${n}`;
-  const out = { ...h, id, schema: SCHEMA };
+  const out = { ...h, id, schema: SCHEMA, saved_local_at: localTimestamp(h.created_at) };
   writeJson(file(root, 'handoffs', `${id}.json`), out);
-  writeJson(file(root, 'latest.json'), out);
+  if (!out.task_id) writeJson(file(root, 'latest.json'), out);
   // Team mode: agent and summarizer handoffs are also written to .tagteam/handoff.json.
-  if (out.source !== 'auto' && readSettings(root).share) writeSharedHandoff(root, out);
+  if (!out.task_id && out.source !== 'auto' && readSettings(root).share) writeSharedHandoff(root, out);
   return out;
 }
 
 export const localHandoff = (root) => migrate(readJson(file(root, 'latest.json'), null));
 
+export function validateTaskId(id) {
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) {
+    throw new Error('Use a task ID of 1–64 lowercase letters, digits, or hyphens, starting with a letter or digit.');
+  }
+  return id;
+}
+
+const sessionFile = (root, sessionId) =>
+  file(root, 'sessions', createHash('sha256').update(sessionId).digest('hex') + '.json');
+
+export function bindSession(root, sessionId, taskId) {
+  writeJson(sessionFile(root, sessionId), { task_id: validateTaskId(taskId) });
+}
+
+export function sessionTask(root, sessionId) {
+  if (typeof sessionId === 'string' && sessionId) return readJson(sessionFile(root, sessionId), null)?.task_id;
+}
+
 // The newest of this machine's latest handoff and the repo's shared one (a teammate's, after a pull).
-export function latestHandoff(root) {
-  const local = localHandoff(root);
+export function latestHandoff(root, taskId = process.env.TAGTEAM_TASK) {
+  if (taskId !== undefined) validateTaskId(taskId);
+  let local;
+  if (taskId === undefined) local = localHandoff(root);
+  else {
+    for (const id of listHandoffs(root)) {
+      const h = readHandoff(root, id);
+      if (h?.task_id === taskId && (!local || h.created_at > local.created_at ||
+        (h.created_at === local.created_at && h.id.localeCompare(local.id, 'en', { numeric: true }) > 0))) local = h;
+      if (local && id < local.created_at.replace(/[:.]/g, '-')) break;
+    }
+  }
   let shared = null;
   try {
     shared = readSharedHandoff(root);
   } catch {}
+  if (shared?.task_id !== taskId) shared = null;
   if (!shared || (local && local.created_at >= shared.created_at)) return local;
   return shared;
 }
@@ -219,5 +266,17 @@ export function listHandoffs(root) {
     if (e.code === 'ENOENT') return [];
     throw e;
   }
-  return names.filter((n) => n.endsWith('.json')).sort().reverse().map((n) => n.slice(0, -5));
+  return names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5))
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+}
+
+export function listSessionHandoffs(root, taskId, limit = Infinity) {
+  const matches = [];
+  for (const id of listHandoffs(root)) {
+    const handoff = readHandoff(root, id);
+    if (!handoff || (taskId && handoff.task_id !== taskId)) continue;
+    matches.push(handoff);
+    if (matches.length === limit) break;
+  }
+  return matches;
 }

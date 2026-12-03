@@ -6,7 +6,7 @@
 
 ### Your AI coding agent stopped mid-task. The next one continues from the exact next step.
 
-Usage limit, crash, `/compact` or a closed window: tagteam saves a short, git-checked handoff and starts the next session (or the next agent) with it. Rules you set can't be broken along the way.
+tagteam saves a Git-checked handoff for the next coding session. Use it after compaction, when switching agents, or to recover from an interrupted session.
 
 - **No re-explaining.** The next session gets the task, what's done, the ONE next step, test status and what was *not* checked yet.
 - **No stale plans.** The handoff is compared with git first: "2 new commits since the handoff, touching 3 files".
@@ -19,7 +19,58 @@ npm i -g tagteam-ai          # or brew / scoop, see "Install"
 tagteam setup                # in your repo: finds your agents and wires each one
 ```
 
-Restart your agent in the repo. That's it: handoffs are saved and loaded from now on. Add a rule with `tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"`.
+For saved work, run `tt session list` and `tt session select 1` from your project folder. To continue the newest checkpoint in a new Windows PowerShell window, run `tt run codex --latest --new-terminal` or use the `claude` profile. The short `tt` command is installed with `tagteam-ai`.
+
+Restart your agent in the repo. In Codex, review and trust the tagteam hooks from `/hooks` in the CLI or **Settings → Hooks** in the desktop app. Add a rule with `tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"`.
+
+## First handoff
+
+See the [complete Windows user guide](docs/user-guide.md) for setup, terminal recovery, and switching between Claude Code and Codex in the terminal or desktop apps.
+
+1. Sign in to each agent you want to use. For Codex CLI, run `codex login` and finish the browser sign-in. For the desktop app, sign in there and open your project.
+2. In a terminal in your Git checkout, run these once:
+
+   ```powershell
+   tagteam profile add claude
+   tagteam profile add codex
+   ```
+
+3. Start a task in Claude Code, then ask it to save a handoff after a meaningful step. In Claude Code you can use `/handoff`.
+
+   ```powershell
+   tagteam run claude --task fix-retries
+   ```
+
+4. To continue in Codex, start it with the same task name:
+
+   ```powershell
+   tagteam run codex --task fix-retries
+   ```
+
+   In the desktop app, open the same checkout. If you've configured tagteam MCP in Codex, ask it to load and save task `fix-retries`. Otherwise run `tagteam resume --task fix-retries` and paste the output into the thread. When saving from that thread, tell Codex to use `--task fix-retries` on the capture command.
+
+### Resume after an interruption
+
+From your project folder, these commands work without a signed-in agent:
+
+```powershell
+tagteam save
+tagteam sessions
+tagteam sessions --all
+```
+
+`save` captures the current Git state and carries forward your last saved task context. To recover an earlier checkpoint, copy its ID from `sessions` and run `tagteam restore <handoff-id>`. Run it in the matching checkout or use `--repo` with the path printed by `sessions --all`. The angle brackets show where your actual ID goes.
+
+- Use a different `--task` name for every independent task. Run `tagteam log` to see saved IDs and task names. Named handoffs stay local and use their own history. Existing unnamed handoffs still load without a flag. Use separate Git worktrees if two tasks need independent file changes.
+- If your terminal is in another folder, add `--repo` with the checkout path, for example `tagteam resume --repo "D:\Projects\my-app" --task fix-retries`. Use the exact checkout or worktree where the changes live.
+- Claude Code and supported Codex hooks save local Git state and available recent user messages after a turn, before compaction, and at session end. Ask the agent to save structured progress as it works, including test results, evidence and the next step. If the agent or provider is unavailable, resume from the last local checkpoint when an agent is available.
+- For a session already in progress, use its local JSONL transcript path and session ID. Tagteam checks that the session belongs to the selected checkout, saves up to five recent user messages with redaction, and routes subsequent hooks for that session to the named task. Ask the agent to save a structured handoff from its earlier context for decisions and results.
+
+  ```powershell
+  tagteam save --transcript "C:\path\to\transcript.jsonl" --session "<session-id>" --task fix-retries
+  ```
+
+- If Codex needs to write to an extra folder, explicitly add it with `tagteam run codex --task fix-retries --add-dir "D:\Projects\shared"`. Repeat `--add-dir` for each folder. Native agent sign-ins and permissions are managed by each client.
 
 Only use Claude Code? Install it as a plugin instead, from inside Claude Code (2.1.275 or later):
 
@@ -31,12 +82,12 @@ Only use Claude Code? Install it as a plugin instead, from inside Claude Code (2
 
 <sub>A live run on one task: real Claude Code (2.1.330) → real Codex (0.172) → real Claude Code, through tagteam. The handoff, the agents' replies (excerpts, cut where marked …) and the command output are as they happened. An earlier demo with the summarizer writing the handoff after a usage limit: [docs/demo.gif](docs/demo.gif).</sub>
 
-**Switch agents automatically when one hits its limit:**
+**Configure a profile chain for the terminal:**
 
 ```powershell
 tagteam profile add claude
 tagteam profile add deepseek --key      # or codex on your ChatGPT login, or any provider you already pay for
-tagteam --auto-switch                   # run this instead of `claude`; on a usage limit, the next profile continues
+tagteam run claude                      # when Claude exits, choose whether to continue with another profile
 ```
 
 If tagteam saves you from re-explaining a project, a ⭐ on GitHub helps other developers find it.
@@ -45,7 +96,7 @@ If tagteam saves you from re-explaining a project, a ⭐ on GitHub helps other d
 
 1. You run `tagteam` instead of `claude`. The agent starts with the saved context: task, next action, rules, drift warnings.
 2. The session ends: usage limit, crash, closed window, or you just want a second opinion.
-3. **A handoff is always saved.** The agent writes it (`/handoff`, MCP, or the auto-save on `/compact` and exit). If it couldn't, a cheap model from your other profiles writes it from the redacted transcript and diff. If every provider is down, tagteam still saves the git state and your last messages.
+3. **tagteam saves progress.** The agent writes a structured handoff with `/handoff` or MCP. Hooks save checkpoints, and the launcher can use a configured summarizer on exit. When a named Codex task has no trusted hook transcript and no structured save, the launcher saves Git state. You can recover recent messages later with `tagteam attach`.
 4. **The handoff is checked.** Missing pieces ("no test status", "next action is vague") are reported to the agent while it can still fix them, and to the next one.
 5. **The next agent starts.** tagteam proposes the next profile in your chain, or with `--auto-switch` starts it by itself when the session ended on a usage limit.
 6. **It continues from the next step**, with a warning if commits or edits happened since the handoff.
@@ -67,10 +118,10 @@ Your own keys and logins only: tagteam never shares, stores or switches subscrip
 Brew and Scoop install Node for you if it is missing.
 
 Then run `tagteam setup` in each repo. It registers the repo and wires every agent it finds on your machine
-(by command on PATH or config folder); `--agent claude,codex` picks them yourself, `--dry-run` shows what it
+(by command on PATH or config folder); `--agent 'claude,codex'` picks them yourself, `--dry-run` shows what it
 would do. It is safe to run again.
 
-**The plugin** gives Claude Code the hooks (context at session start and after compaction, saves on compaction
+**The plugin** gives Claude Code the hooks (context at session start and after compaction, saves after turns, on compaction
 and exit, the edit guard), the MCP server, the `tagteam` skill and `/tagteam:handoff`, in every repo, with no
 setup per repo. Claude can run `tagteam` in its own shell; for the CLI in your own terminal (`tagteam guard off`,
 other agents), install the npm package too. If a repo already has tagteam's hooks from `tagteam install claude`,
@@ -85,7 +136,7 @@ or you start Claude with `tagteam run`, the plugin's hooks step aside, so nothin
 | Claude Code | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.claude/settings.local.json`, `.mcp.json` |
 | Gemini CLI | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.gemini/settings.json`, `GEMINI.md` |
 | Antigravity (CLI, App, IDE) | ✅ hook | ✅ hook + MCP | ✅ files + shell | `.agents/hooks.json`, `.agents/mcp_config.json`, `AGENTS.md` |
-| Codex | rules file | MCP / CLI | CI + status | `AGENTS.md` |
+| Codex | session hook + rules file | checkpoints with trusted hooks, structured saves via MCP / CLI | CI + status | `AGENTS.md`, `.codex/hooks.json` |
 | OpenCode | rules file | ✅ MCP | CI + status | `AGENTS.md`, `opencode.json` |
 | Cursor | rules file | MCP / CLI | CI + status | `.cursor/rules/tagteam.mdc` |
 | Cline | rules file | MCP / CLI | CI + status | `.clinerules/tagteam.md` |
@@ -173,7 +224,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.6.1
+      - uses: MHRabea/tagteam@v0.7.0
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.
@@ -201,7 +252,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.6.1
+      - uses: MHRabea/tagteam@v0.7.0
         with:
           comment: true
 ```

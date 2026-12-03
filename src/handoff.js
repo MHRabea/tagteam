@@ -16,6 +16,13 @@ export const handoffFields = {
   in_progress: strList.describe('Work started but not finished'),
   next_action: z.string().describe('The single next concrete step, specific enough to start without re-reading the session'),
   known_issues: strList.describe('Failing tests, errors, open questions'),
+  evidence: z.array(z.object({
+    check: z.string(),
+    status: z.enum(['verified', 'failed', 'unverified']),
+    checked_at: z.string().optional(),
+    reference: z.string().optional(),
+    notes: z.string().optional(),
+  })).optional().describe('Observed results with dates and references. Mark inconclusive checks unverified.'),
   tests: z
     .object({
       command: z.string().optional().describe('The exact test command, runnable from the repo root (e.g. "npm test"); avoid shell-specific setup such as $env: or export'),
@@ -38,14 +45,14 @@ export const handoffFields = {
 };
 export const HandoffInput = z.object(handoffFields);
 
-const AGENT_KEYS = ['task', 'completed', 'in_progress', 'next_action', 'known_issues', 'tests', 'pending_checks'];
+const AGENT_KEYS = ['task', 'completed', 'in_progress', 'next_action', 'known_issues', 'tests', 'pending_checks', 'evidence'];
 
 export const newId = (d = new Date()) => d.toISOString().replace(/[:.]/g, '-');
 
 // Auto handoffs carry the last agent-written fields forward and remember the git
 // state those fields were written against (fields_git), so drift is measured from there.
 // source: 'agent' (agent wrote it), 'summary' (tagteam summarizer wrote it), 'auto' (mechanical: git + messages only).
-export function buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, transcript_path, prev }) {
+export function buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, recent_assistant_message, transcript_path, prev }) {
   const now = new Date();
   const h = {
     id: newId(now),
@@ -71,18 +78,40 @@ export function buildHandoff({ source, reason, agent, session_id, fields, git, r
   }
   h.git = git;
   if (recent_user_messages?.length) h.recent_user_messages = recent_user_messages;
+  if (recent_assistant_message) h.recent_assistant_message = recent_assistant_message;
   if (transcript_path) h.transcript_path = transcript_path;
   return h;
 }
 
-export function capture(root, { source = 'auto', reason = 'manual', agent, session_id, fields, recent_user_messages, transcript_path } = {}) {
+export function capture(root, { source = 'auto', reason = 'manual', agent, session_id, fields, recent_user_messages, recent_assistant_message, submittedPrompt, transcript_path, taskId = process.env.TAGTEAM_TASK } = {}) {
   const git = gitState(root); // outside the lock: git can take a while on big repos
   return store.withLock(root, () => {
-    const prev = store.latestHandoff(root);
+    const prev = store.latestHandoff(root, taskId);
+    if (source === 'auto' && session_id && prev?.session_id === session_id) {
+      if (prev.reason === 'prompt' && recent_user_messages?.length && prev.recent_user_messages?.length) {
+        const observed = redactDeep(recent_user_messages);
+        const pending = prev.recent_user_messages.filter((prompt) => !observed.some((message) => message.startsWith(prompt)));
+        recent_user_messages = [...recent_user_messages, ...pending].slice(-5);
+      }
+      recent_user_messages ??= prev.recent_user_messages;
+      recent_assistant_message ??= prev.recent_assistant_message;
+      transcript_path ??= prev.transcript_path;
+    }
+    if (submittedPrompt && !redactDeep(recent_user_messages?.at(-1) ?? '').startsWith(redactDeep(submittedPrompt))) {
+      recent_user_messages = [...(recent_user_messages ?? []), submittedPrompt].slice(-5);
+    }
     // Hooks that fire every turn (Antigravity's Stop) would otherwise save an identical auto handoff each time.
     const same = (a, b) => a && b && a.head === b.head && a.diff_hash === b.diff_hash && a.branch === b.branch;
-    if (source === 'auto' && prev?.source === 'auto' && !prev.shared && !recent_user_messages?.length && same(prev.git, git)) return prev;
-    const clean = redactDeep(buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, transcript_path, prev }));
+    const sameMessages = JSON.stringify(prev?.recent_user_messages ?? []) === JSON.stringify(redactDeep(recent_user_messages ?? []));
+    const sameSession = !session_id || prev?.session_id === session_id;
+    const sameAssistant = (prev?.recent_assistant_message ?? '') === redactDeep(recent_assistant_message ?? '');
+    if (reason !== 'save' && source === 'auto' && prev?.source === 'auto' && !prev.shared && sameMessages && sameAssistant && sameSession && same(prev.git, git) &&
+      (!transcript_path || prev.transcript_path === transcript_path)) return prev;
+    const clean = redactDeep(buildHandoff({ source, reason, agent, session_id, fields, git, recent_user_messages, recent_assistant_message, transcript_path, prev }));
+    if (taskId !== undefined) {
+      clean.task_id = taskId;
+      if (clean.evidence === undefined && prev?.evidence) clean.evidence = prev.evidence;
+    }
     const saved = store.saveHandoff(root, clean);
     const date = clean.created_at.slice(0, 10);
     for (const d of fields?.decisions ?? []) store.addDecision(root, redactDeep({ date, ...d }));
@@ -206,6 +235,11 @@ export function renderHandoff(h, { pendingShown = false, compact = false } = {})
   if (h.in_progress?.length) out.push(`### In progress\n${items(h.in_progress)}`);
   if (h.next_action) out.push(`### Next action\n${h.next_action}`);
   if (h.known_issues?.length) out.push(`### Known issues\n${items(h.known_issues)}`);
+  if (h.evidence?.length) {
+    const results = h.evidence.map((e) =>
+      [e.status, e.check, e.checked_at, e.reference, e.notes].filter(Boolean).join(' | '));
+    out.push(`### Evidence\n${items(results)}`);
+  }
   if (h.tests) {
     const t = h.tests;
     out.push(`### Tests\n${t.result}${t.command ? ` — \`${t.command}\`` : ''}${t.notes ? `\n${t.notes}` : ''}`);
@@ -220,6 +254,7 @@ export function renderHandoff(h, { pendingShown = false, compact = false } = {})
   if (h.recent_user_messages?.length && !compact) {
     out.push(`### Last user messages (auto capture)\n${bullets(h.recent_user_messages.map((m) => m.replace(/\s+/g, ' ')))}`);
   }
+  if (h.recent_assistant_message && !compact) out.push(`### Recent assistant excerpt (unverified)\n${h.recent_assistant_message}`);
   const by = (h.carried_from ? `task fields from ${h.carried_from}` : `${h.source}, ${h.agent}`) + (h.shared ? '; shared in .tagteam/handoff.json' : '');
   out.push(`_Handoff ${h.id} (${h.reason}; ${by})_`);
   return out.join('\n\n');
@@ -265,8 +300,16 @@ function fitSections(sections, max) {
 
 // maxChars: the output limit of the channel the pack goes through. Hooks and launch prompts use HOOK_MAX_CHARS;
 // the MCP get_context tool, which has no such limit, passes Infinity for the full context.
-export function contextPack(root, { maxChars = HOOK_MAX_CHARS } = {}) {
-  const h = store.latestHandoff(root);
+export const handoffTime = (handoff) => handoff.saved_local_at ?? store.localTimestamp(handoff.created_at);
+
+export function handoffReceipt(root, handoff) {
+  const title = (handoff.task?.title ?? 'Local checkpoint').replace(/\s+/g, ' ').trim();
+  return `${handoff.id} | ${handoffTime(handoff)} | ${root} | ${handoff.task_id ?? '(unnamed)'} | ${title}`;
+}
+
+export function contextPack(root, { maxChars = HOOK_MAX_CHARS, taskId = process.env.TAGTEAM_TASK, handoff } = {}) {
+  const h = handoff ?? store.latestHandoff(root, taskId);
+  if (handoff) taskId = handoff.task_id;
   const now = gitState(root);
   const constraints = store.allConstraints(root);
   const decisions = store.readDecisions(root);
@@ -278,6 +321,7 @@ export function contextPack(root, { maxChars = HOOK_MAX_CHARS } = {}) {
   const build = (compact) => {
     const out = [];
     const add = (name, prio, text) => out.push({ name, prio, text });
+    if (taskId) add('task ID', 1, h ? `Task ID: ${taskId}` : `No saved handoff for task "${taskId}". Save progress using this task ID.`);
     if (drift.length) add('drift', 1, `## ⚠ Drift since handoff — verify before trusting it\n${bullets(drift)}`);
     if (guard.length) {
       add('guardrail warnings', 1, `## ⚠ Guardrail warnings\n${bullets(guard.map((g) => `"${g.constraint}" — touched: ${list(g.files)}`))}`);
@@ -306,7 +350,7 @@ export function contextPack(root, { maxChars = HOOK_MAX_CHARS } = {}) {
     }
     if (memory && memory !== store.MEMORY_TEMPLATE.trim()) add('project memory', 4, memory);
     if (!out.length) return out;
-    out.unshift({ name: 'header', prio: 0, text: '# Session context (tagteam)' });
+    out.unshift({ name: 'header', prio: 0, text: h ? `# Session context (tagteam)\n\n${handoffReceipt(root, h)}` : '# Session context (tagteam)' });
     out.push({ name: 'footer', prio: 0, text: 'Before you stop, save a handoff with /handoff (or the tagteam MCP tool save_handoff).' });
     return out;
   };

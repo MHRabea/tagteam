@@ -26,7 +26,8 @@ test('plugin.json carries the package version; the marketplace lists the repo ro
 test('every plugin hook and the MCP server run src/cli.js with a known command', () => {
   const { hooks } = read('hooks/hooks.json');
   const runs = Object.values(hooks).flat().flatMap((g) => g.hooks);
-  assert.equal(runs.length, 4);
+  assert.deepEqual(Object.keys(hooks).sort(), ['PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+  assert.equal(runs.length, 6);
   for (const h of runs) {
     assert.equal(h.command, 'node');
     assert.equal(h.args[0], '${CLAUDE_PLUGIN_ROOT}/src/cli.js');

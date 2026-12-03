@@ -26,21 +26,32 @@ export async function startMcp(cwd) {
 
   const server = new McpServer({ name: 'tagteam', version: VERSION });
   const clientName = () => server.server.getClientVersion()?.name;
+  const taskInput = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional().describe('Task ID for independent handoffs in the same checkout');
+  const launcherTask = process.env.TAGTEAM_TASK;
+  let selectedTask = launcherTask;
+  const selectTask = (taskId) => {
+    if (launcherTask && taskId && taskId !== launcherTask) throw new Error(`This session is bound to task "${launcherTask}".`);
+    if (taskId !== undefined) selectedTask = taskId;
+    return selectedTask;
+  };
 
   server.registerTool(
     'get_context',
-    { description: 'Current task, constraints, decisions, project memory and drift warnings for this repo. Call at session start.' },
-    repo(async () => text(contextPack(root, { maxChars: Infinity }) || 'No saved context yet for this repo.')),
+    {
+      description: 'Current task, constraints, decisions, project memory and drift warnings. Provide a task ID to select that task for this MCP session.',
+      inputSchema: { task_id: taskInput },
+    },
+    repo(async ({ task_id }) => text(contextPack(root, { maxChars: Infinity, taskId: selectTask(task_id) }) || 'No saved context yet for this repo.')),
   );
 
   server.registerTool(
     'save_handoff',
     {
       description: 'Save a structured handoff so the next session or agent can continue. Call before stopping or when context is getting long.',
-      inputSchema: { ...handoffFields, agent: z.string().optional().describe('Your agent name, e.g. claude-code, codex') },
+      inputSchema: { ...handoffFields, task_id: taskInput, agent: z.string().optional().describe('Your agent name, e.g. claude-code, codex') },
     },
-    repo(async ({ agent, ...fields }) => {
-      const h = capture(root, { source: 'agent', reason: 'manual', agent: agent || clientName(), fields: HandoffInput.parse(fields) });
+    repo(async ({ agent, task_id, ...fields }) => {
+      const h = capture(root, { source: 'agent', reason: 'manual', agent: agent || clientName(), taskId: selectTask(task_id), fields: HandoffInput.parse(fields) });
       const saved = `Saved handoff ${h.id} at ${h.git.branch ?? 'no branch'}@${h.git.head?.slice(0, 7) ?? 'none'}.`;
       const gaps = handoffGaps(h);
       // Tell the agent right away, while it still has the context to fill the gaps.

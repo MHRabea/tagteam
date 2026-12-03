@@ -20,6 +20,7 @@ tagteam saves a structured, git-verified handoff per repo so the next session (t
 - The user states a lasting rule ("don't touch the gateway", "no new dependencies"): call `add_constraint` with the rule and, when it protects specific files, `paths` globs. Pass `shared: true` only when the user wants the rule for the whole team: it goes into `.tagteam/constraints.json` in the repo, where teammates and CI (`tagteam check`) see it.
 - You and the user settle a design choice: call `add_decision` with the decision and why.
 - Stable facts about the project (architecture, conventions, how to run things) belong in `update_memory`, not in a handoff.
+- After a meaningful milestone, save a structured handoff using the selected task ID. Record external findings in `evidence` with their status, date, and source.
 
 ## Before you stop, and when the context gets long
 

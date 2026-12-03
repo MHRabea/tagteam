@@ -24,6 +24,8 @@ export const HOOKS = [
   ['SessionStart', 'startup|resume|compact', 'tagteam resume --hook'],
   ['PreCompact', null, 'tagteam capture --auto --reason precompact'],
   ['SessionEnd', null, 'tagteam capture --auto --reason session_end'],
+  ['UserPromptSubmit', null, 'tagteam capture --auto --reason prompt'],
+  ['Stop', null, 'tagteam capture --auto --reason checkpoint'],
   // Blocks edits to paths a constraint protects, before they happen: file tools, and common shell writes.
   ['PreToolUse', 'Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell', 'tagteam guard --hook'],
 ];
@@ -66,6 +68,7 @@ const END = '<!-- tagteam:end -->';
 export const AGENT_BLOCK = `## Session continuity (tagteam)
 - At session start, run \`tagteam resume\` and read the output. It holds the current task, constraints, decisions and drift warnings for this repo.
 - Never break a listed constraint. If drift is reported, check the handoff against the code before acting on it.
+- Save a structured handoff after meaningful milestones and before long-running work. Keep the selected task ID for subsequent saves.
 - Before you stop, save a handoff: call the \`save_handoff\` tool of the \`tagteam\` MCP server if you have it; otherwise pipe JSON to \`tagteam capture --json --agent <your-name>\`.
   Fields: task {title, goal, acceptance[]}, completed[], in_progress[], next_action, known_issues[], tests {command, result: pass|fail|not_run, notes}, pending_checks[{check, why}], decisions[{decision, why}], constraints[{text, paths[]}].`;
 
@@ -83,8 +86,16 @@ export function installCodex(root) {
   const f = path.join(root, 'AGENTS.md');
   const legacy = /\n*<!-- acm:start -->[\s\S]*?<!-- acm:end -->\n?/; // block written before the rename
   writeFile(f, upsertBlock(readText(f).replace(legacy, '\n'), AGENT_BLOCK));
+  const hooksFile = path.join(root, '.codex', 'hooks.json');
+  const settings = readJson(hooksFile, {});
+  mergeHook(settings, 'SessionStart', 'startup|resume|compact', 'tagteam resume --hook --agent codex');
+  for (const [event, reason] of [['UserPromptSubmit', 'prompt'], ['Stop', 'checkpoint'], ['PreCompact', 'precompact'], ['SessionEnd', 'session_end']]) {
+    mergeHook(settings, event, null, `tagteam capture --auto --agent codex --reason ${reason}`);
+  }
+  writeJson(hooksFile, settings);
   return [
     `Updated ${f}`,
+    `Hooks: ${hooksFile}. Review and trust the tagteam hooks in Codex to enable local checkpoints.`,
     'Optional MCP: add to ~/.codex/config.toml →  [mcp_servers.tagteam]  command = "tagteam"  args = ["mcp"]  default_tools_approval_mode = "approve"',
   ];
 }

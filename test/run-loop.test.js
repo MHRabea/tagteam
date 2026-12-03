@@ -95,6 +95,37 @@ test('claude: hooks and MCP from tagteam work; an agent-saved handoff needs no s
   assert.ok(ctx.lines.some((l) => /the agent saved handoff/.test(l)));
 });
 
+test('Claude → Codex → Claude keeps the selected task and evidence', async () => {
+  saveProfile('claude', buildProfile('claude'), null);
+  saveProfile('codex', buildProfile('codex'), null);
+  writeConfig({ ...readConfig(), chain: ['claude', 'codex'] });
+  process.env.TAGTEAM_TASK = 'retry-tests';
+  process.env.FAKE_MODE = 'save,save,save';
+  const { capture } = await import('../src/handoff.js');
+  capture(ctx.root, { source: 'agent', taskId: 'other-task', fields: {
+    task: { title: 'Independent task' }, next_action: 'Do not load this task',
+  } });
+  capture(ctx.root, { source: 'agent', fields: {
+    task: { title: 'Retry tests' }, next_action: 'Resume the retry tests',
+    evidence: [{ check: 'Public listing', status: 'verified', reference: 'https://example.org/listing' }],
+  } });
+  const dirs = [tmp('tagteam-extra-'), tmp('tagteam-extra-')];
+  await run(ctx.root, { profile: 'claude', ask: askN(2), addDirs: dirs, log: ctx.log });
+
+  const [first, second, third] = runs();
+  assert.match(first.context, /Resume the retry tests/);
+  assert.match(second.context, /next step after claude/);
+  assert.match(third.context, /next step after codex/);
+  for (const session of [first, second, third]) {
+    assert.equal(session.error, undefined);
+    assert.match(session.saved, /Saved handoff/);
+    assert.match(session.context, /https:\/\/example\.org\/listing/);
+    assert.doesNotMatch(session.context, /Do not load this task/);
+  }
+  for (const dir of dirs) assert.ok(second.args.some((arg, i) => arg === '--add-dir' && second.args[i + 1] === dir));
+  assert.equal(store.latestHandoff(ctx.root, 'other-task').next_action, 'Do not load this task');
+});
+
 test('chain: the next agent starts with the previous handoff; a silent exit gets a redacted summary', async () => {
   ctx.mock = await mockProvider({});
   profiles(ctx.mock.url);

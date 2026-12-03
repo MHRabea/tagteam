@@ -1,6 +1,6 @@
 {
   "name": "tagteam-ai",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Switch AI coding agents mid-task without losing context: git-verified, agent-agnostic handoffs",
   "mcpName": "io.github.MHRabea/tagteam",
   "author": {
@@ -17,12 +17,15 @@
   },
   "type": "module",
   "bin": {
-    "tagteam": "src/cli.js"
+    "tagteam": "src/cli.js",
+    "tt": "src/cli.js"
   },
   "files": [
     "src",
     "templates",
-    "NOTICE"
+    "NOTICE",
+    "SECURITY.md",
+    "docs/user-guide.md"
   ],
   "scripts": {
     "test": "node --test",

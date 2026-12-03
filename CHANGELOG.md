@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (2026-12-03)
+
+- Use `tt session list` to find recent checkpoints by number, local time and next action. Select by row, task name or ID. Restore the newest checkpoint with `tt restore`, or continue the newest task in a separate PowerShell window.
+- Keep named handoffs separate in one checkout. Select the checkout with `--repo`, recover recent messages from a known local session with `tt save --transcript`, and reopen an exact checkpoint in its own task.
+- Capture local checkpoints on prompt submission, after a turn, before compaction and on session end with supported Claude Code and Codex hooks. Structured handoffs can carry evidence with a reference, date and verification status.
+- Updated the locked Windows process-launch dependency `cross-spawn` to 7.1.2 and added a production dependency audit to the release workflow.
+- Added a beginner [Windows user guide](docs/user-guide.md) with setup, recovery and continuation steps.
+
 ## 0.6.1 (2026-12-03)
 
 - **The plugin's MCP server failed in folders that are not git repos.** The plugin starts it in every folder

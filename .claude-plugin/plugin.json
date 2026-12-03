@@ -1,0 +1,15 @@
+{
+  "name": "tagteam",
+  "version": "0.6.0",
+  "description": "Git-verified handoffs between AI coding agents: the context survives compaction, new sessions and switching agents, and protected paths stay protected.",
+  "author": { "name": "Mahmoud Rabea", "url": "https://mahmoudrabea96.com" },
+  "homepage": "https://github.com/MHRabea/tagteam#readme",
+  "repository": "https://github.com/MHRabea/tagteam",
+  "license": "Apache-2.0",
+  "keywords": ["handoff", "context", "compaction", "memory", "guardrails", "codex", "cursor"],
+  "commands": ["./templates/handoff.md"],
+  "skills": ["./templates/skill"],
+  "mcpServers": {
+    "tagteam": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/src/cli.js", "mcp"] }
+  }
+}

@@ -211,3 +211,14 @@ export const INSTALLERS = {
   aider: installAider,
   antigravity: installAntigravity,
 };
+
+// True when this repo's own Claude Code settings already run tagteam's hooks (tagteam install claude). The
+// plugin's hooks then step aside, so the context is not injected twice and each save happens once.
+export function repoHasTagteamHooks(root) {
+  return ['settings.json', 'settings.local.json'].some((f) => {
+    const s = readJson(path.join(root, '.claude', f), {});
+    return Object.values(s.hooks ?? {}).some((groups) =>
+      (Array.isArray(groups) ? groups : []).some((g) => (g.hooks ?? []).some((h) => isOurs(h.command))),
+    );
+  });
+}

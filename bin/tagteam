@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# tagteam CLI for the Claude Code plugin: Claude Code puts the plugin's bin/ on the Bash tool's PATH.
+exec node "$(dirname "$0")/../src/cli.js" "$@"

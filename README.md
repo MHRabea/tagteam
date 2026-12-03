@@ -16,10 +16,16 @@ Works with **Claude Code, Codex, Gemini CLI, Antigravity, Cursor, OpenCode, Clin
 
 ```powershell
 npm i -g tagteam-ai          # or brew / scoop, see "Install"
-tagteam install claude       # in your repo; or gemini, antigravity, codex, cursor, opencode, cline, aider
+tagteam setup                # in your repo: finds your agents and wires each one
 ```
 
 Restart your agent in the repo. That's it: handoffs are saved and loaded from now on. Add a rule with `tagteam constraint "Don't change the payment gateway" --paths "src/payments/**"`.
+
+Only use Claude Code? Install it as a plugin instead, from inside Claude Code (2.1.275 or later):
+
+```
+/plugin install tagteam --marketplace MHRabea/tagteam
+```
 
 ![tagteam live run: real Claude Code fixes step 1 and saves a handoff, real Codex continues with step 2, real Claude Code picks it back up from Codex's handoff and writes the tests; 5/5 pass and the protected gateway file is untouched](https://raw.githubusercontent.com/MHRabea/tagteam/main/docs/switch.gif)
 
@@ -56,7 +62,19 @@ Your own keys and logins only: tagteam never shares, stores or switches subscrip
 | Homebrew (macOS, Linux) | `brew tap MHRabea/tagteam https://github.com/MHRabea/tagteam` then `brew install tagteam` |
 | Scoop (Windows) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam` then `scoop install tagteam` |
 
+| Claude Code plugin | `/plugin install tagteam --marketplace MHRabea/tagteam` in Claude Code, or `claude plugin marketplace add MHRabea/tagteam` then `claude plugin install tagteam@tagteam` in a terminal |
+
 Brew and Scoop install Node for you if it is missing.
+
+Then run `tagteam setup` in each repo. It registers the repo and wires every agent it finds on your machine
+(by command on PATH or config folder); `--agent claude,codex` picks them yourself, `--dry-run` shows what it
+would do. It is safe to run again.
+
+**The plugin** gives Claude Code the hooks (context at session start and after compaction, saves on compaction
+and exit, the edit guard), the MCP server, the `tagteam` skill and `/tagteam:handoff`, in every repo, with no
+setup per repo. Claude can run `tagteam` in its own shell; for the CLI in your own terminal (`tagteam guard off`,
+other agents), install the npm package too. If a repo already has tagteam's hooks from `tagteam install claude`,
+or you start Claude with `tagteam run`, the plugin's hooks step aside, so nothing runs twice.
 
 ## Works with your agent
 
@@ -155,7 +173,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.5.3
+      - uses: MHRabea/tagteam@v0.6.0
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.
@@ -183,7 +201,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.5.3
+      - uses: MHRabea/tagteam@v0.6.0
         with:
           comment: true
 ```
@@ -301,6 +319,7 @@ tagteam profile add other  --agent custom --command "my-agent --prompt-file {con
 | `tagteam resume` | Print the context pack |
 | `tagteam log` / `tagteam show [id]` | Handoff history |
 | `tagteam constraint` / `tagteam decision` | Add a rule (`--shared`: for the whole team, in the repo) or record a decision |
+| `tagteam setup [--agent a,b] [--dry-run]` | Register the repo and wire every agent found on this machine (or the ones named) |
 | `tagteam install <agent>` | Per-repo wiring: `claude`, `gemini`, `antigravity`, `codex`, `opencode`, `cursor`, `cline`, `aider` |
 | `tagteam share [on\|off]` | Team mode: write handoffs to `.tagteam/handoff.json` for teammates |
 | `tagteam report [--base ref]` | Pull request summary: the shared handoff, what changed since it, protected paths touched |

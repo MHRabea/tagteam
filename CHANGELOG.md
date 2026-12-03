@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (2026-12-03)
+
+- **`tagteam setup`.** One command per repo: registers it and wires every agent found on this machine (a command
+  on PATH, or its config folder in your home or the repo). `--agent claude,codex` names them, `--dry-run` shows
+  what it would do. Gemini CLI and Antigravity, which share `~/.gemini`, are told apart.
+- **Claude Code plugin.** `/plugin install tagteam --marketplace MHRabea/tagteam` gives Claude Code the hooks,
+  the MCP server, the skill and `/tagteam:handoff` in every repo, with no per-repo setup. The repo is its own
+  marketplace. Where a repo already runs tagteam's hooks (`tagteam install claude`) or the session was started by
+  `tagteam run`, the plugin's hooks do nothing, so the context is not injected twice. Tested with real Claude Code
+  2.1.330: the context is injected and an edit to a protected path is blocked.
+
 ## 0.5.3 (2026-12-01)
 
 - **The session context now fits Claude Code's hook output limit.** Claude Code passes at most 10,000

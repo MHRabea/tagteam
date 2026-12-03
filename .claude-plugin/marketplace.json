@@ -1,0 +1,14 @@
+{
+  "name": "tagteam",
+  "owner": { "name": "Mahmoud Rabea", "url": "https://github.com/MHRabea" },
+  "description": "tagteam: git-verified session handoffs for AI coding agents",
+  "plugins": [
+    {
+      "name": "tagteam",
+      "source": "./",
+      "description": "Keeps the task, decisions and rules across compaction, new sessions and agents, checked against git; blocks edits to protected paths.",
+      "category": "productivity",
+      "tags": ["context", "handoff", "compaction", "guardrails"]
+    }
+  ]
+}

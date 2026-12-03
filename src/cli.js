@@ -6,7 +6,8 @@ import { gitRoot, remoteUrl } from './git.js';
 import { redact } from './redact.js';
 import { capture, contextPack, statusReport, renderHandoff, HandoffInput, checkRange, prReport, statusJson } from './handoff.js';
 import { recentUserMessages } from './transcript.js';
-import { INSTALLERS } from './install.js';
+import { INSTALLERS, repoHasTagteamHooks } from './install.js';
+import { setup } from './setup.js';
 import { normaliseHook, sessionContext, denyTool } from './hooks.js';
 import { PRESETS, readConfig, buildProfile, saveProfile, removeProfile, setChain, promptHidden, needsKey } from './profiles.js';
 
@@ -21,6 +22,9 @@ Usage:
   tagteam profile list | rm <name>      Presets: ${Object.keys(PRESETS).join(', ')}
   tagteam chain a,b,c                   Profile order used when switching
 
+  tagteam setup [--agent a,b] [--dry-run]
+                                        Register this repo and wire tagteam into every agent found on this machine
+                                        (or the ones named). Safe to re-run
   tagteam init                         Register the current git repo
   tagteam install <agent>               Wire tagteam into an agent for this repo:
                                         claude, codex, cursor, gemini, antigravity, opencode, cline, aider
@@ -76,6 +80,8 @@ try {
       yes: { type: 'boolean', short: 'y' },
       timeout: { type: 'string' },
       base: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      plugin: { type: 'boolean' },
     },
   });
 } catch (e) {
@@ -108,6 +114,10 @@ function requireRoot(cwd = process.cwd()) {
   if (!root) throw new Error(`Not inside a git repository: ${cwd}`);
   return root;
 }
+
+// --plugin: the hook comes from the Claude Code plugin. It does nothing when tagteam's own hooks already run here
+// (from `tagteam install claude` in the repo, or a session started by `tagteam run`, which sets TAGTEAM_ROOT).
+const pluginDefers = (root) => Boolean(opt.plugin && (process.env.TAGTEAM_ROOT || repoHasTagteamHooks(root)));
 
 const register = (root) => store.ensureProject(root, redact(remoteUrl(root)));
 
@@ -174,6 +184,16 @@ async function main() {
       return console.log(`Registered ${root}\nData: ${store.projectDir(root)}`);
     }
 
+    case 'setup': {
+      const root = requireRoot();
+      if (!opt['dry-run']) register(root);
+      const agents = opt.agent ? opt.agent.split(',').map((a) => a.trim()).filter(Boolean) : null;
+      const { lines, installed } = setup(root, { agents, dryRun: opt['dry-run'] });
+      console.log([`Repo: ${root}`, ...lines].join('\n'));
+      if (installed.length) console.log('\nRestart your agents in this repo. Check everything with: tagteam doctor');
+      return;
+    }
+
     case 'install': {
       const root = requireRoot();
       register(root);
@@ -190,6 +210,7 @@ async function main() {
       if (opt.json) fields = HandoffInput.parse(parseJson(await readStdin(), 'handoff'));
       const root = opt.auto ? gitRoot(hook.cwd || process.cwd()) : requireRoot();
       if (!root) return; // hook fired outside a git repo: nothing to save
+      if (pluginDefers(root)) return;
       register(root);
       const h = capture(root, {
         source: fields ? 'agent' : 'auto',
@@ -207,6 +228,7 @@ async function main() {
     case 'resume': {
       const hook = opt.hook ? normaliseHook(parseJson((await readStdin()) || '{}', 'hook')) : {};
       const root = opt.hook ? gitRoot(hook.cwd || process.cwd()) : requireRoot();
+      if (root && pluginDefers(root)) return;
       if (!root || !store.isRegistered(root)) {
         if (!opt.hook) console.log('Project not registered. Run `tagteam init`.');
         return;
@@ -253,7 +275,7 @@ async function main() {
         const hook = normaliseHook(parseJson((await readStdin()) || '{}', 'hook'));
         const deny = (reason) => denyTool(opt.agent, reason);
         const root = gitRoot(hook.cwd || process.cwd());
-        if (!root) return;
+        if (!root || pluginDefers(root)) return;
         if (['Bash', 'PowerShell', 'run_shell_command'].includes(hook.tool_name)) {
           const { shellWriteTargets } = await import('./shellguard.js');
           const os = await import('node:os');

@@ -4,7 +4,7 @@
   "homepage": "https://github.com/MHRabea/tagteam#readme",
   "license": "Apache-2.0",
   "depends": "nodejs-lts",
-  "url": "https://registry.npmjs.org/tagteam-ai/-/tagteam-ai-0.7.0.tgz",
+  "url": "https://registry.npmjs.org/tagteam-ai/-/tagteam-ai-0.7.0.tgz?v=0.7.0",
   "hash": "561b73502a344440bebc81649aee555f5418611393b984e65c9d21862e5e9366",
   "extract_dir": "package",
   "installer": {

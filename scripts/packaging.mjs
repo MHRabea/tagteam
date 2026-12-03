@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const version = process.argv[2] || pkg.version;
-const url = `https://registry.npmjs.org/${pkg.name}/-/${pkg.name}-${version}.tgz`;
+const url = `https://registry.npmjs.org/${pkg.name}/-/${pkg.name}-${version}.tgz?v=${encodeURIComponent(version)}`;
 
 const res = await fetch(url);
 if (!res.ok) throw new Error(`${url}: HTTP ${res.status}. Is ${version} published yet?`);

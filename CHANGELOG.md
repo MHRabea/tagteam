@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 (2026-12-03)
+
+- **Rules no longer pile up.** Agents restate the project's rules in their own words each time they save a
+  handoff, and only exact repeats were skipped, so one repo collected about 20 copies of three rules. A rule is now
+  a duplicate when its text matches ignoring case and punctuation, when it protects the same paths with the same
+  enforcement, or when nearly all its words are already in a saved rule. A more detailed restatement replaces the
+  shorter one. Duplicates already saved are collapsed when rules are read.
+
 ## 0.7.0 (2026-12-03)
 
 - Use `tt session list` to find recent checkpoints by number, local time and next action. Select by row, task name or ID. Restore the newest checkpoint with `tt restore`, or continue the newest task in a separate PowerShell window.

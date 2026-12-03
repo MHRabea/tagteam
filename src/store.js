@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
+import { mergeRule, compareRule, dedupeRules } from './rules.js';
 
 // Handoff file format. Bump it when a field changes meaning, and add a step to migrate().
 export const SCHEMA = 1;
@@ -73,10 +74,8 @@ export const writeMemory = (root, content) => writeFile(file(root, 'memory.md'),
 export const readConstraints = (root) => readJson(file(root, 'constraints.json'), []);
 export function addConstraint(root, c) {
   return withLock(root, () => {
-    const list = readConstraints(root);
-    if (list.some((x) => x.text === c.text)) return list;
-    list.push(c);
-    writeJson(file(root, 'constraints.json'), list);
+    const { list, changed } = mergeRule(readConstraints(root), c);
+    if (changed) writeJson(file(root, 'constraints.json'), list);
     return list;
   });
 }
@@ -92,10 +91,8 @@ export function readSharedConstraints(root) {
 }
 
 export function addSharedConstraint(root, c) {
-  const list = readSharedConstraints(root);
-  if (list.some((x) => x.text === c.text)) return list;
-  list.push(c);
-  writeJson(sharedConstraintsFile(root), list);
+  const { list, changed } = mergeRule(readSharedConstraints(root), c);
+  if (changed) writeJson(sharedConstraintsFile(root), list);
   return list;
 }
 
@@ -119,11 +116,20 @@ const settingsFile = (root) => file(root, 'settings.json');
 export const readSettings = (root) => readJson(settingsFile(root), {});
 export const writeSettings = (root, patch) => writeJson(settingsFile(root), { ...readSettings(root), ...patch });
 
-// Shared (repo) rules first, then local ones; a local rule with the same text as a shared one is dropped.
+// Shared (repo) rules first, then local ones; a local rule that duplicates a shared one is dropped (see rules.js).
 export function allConstraints(root) {
   const shared = readSharedConstraints(root).map((c) => ({ ...c, shared: true }));
-  const seen = new Set(shared.map((c) => c.text));
-  return [...shared, ...readConstraints(root).filter((c) => !seen.has(c.text))];
+  return [...shared, ...dedupeRules(readConstraints(root)).filter((c) => !shared.some((x) => compareRule(x, c) === 'same'))];
+}
+
+// Collapse duplicate local rules already saved. Returns how many were removed.
+export function dedupeConstraints(root) {
+  return withLock(root, () => {
+    const list = readConstraints(root);
+    const out = dedupeRules(list);
+    if (out.length !== list.length) writeJson(file(root, 'constraints.json'), out);
+    return list.length - out.length;
+  });
 }
 
 export const readDecisions = (root) => readJson(file(root, 'decisions.json'), []);

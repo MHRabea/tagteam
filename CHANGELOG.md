@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 (2026-12-03)
+
+- **The plugin's MCP server failed in folders that are not git repos.** The plugin starts it in every folder
+  Claude Code opens, and it exited outside a repo, so those sessions showed "failed to connect". It now starts
+  everywhere, and outside a repo its tools say that tagteam works per git repository.
+
 ## 0.6.0 (2026-12-03)
 
 - **`tagteam setup`.** One command per repo: registers it and wires every agent found on this machine (a command

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -83,4 +84,17 @@ test('the plugin guard blocks a protected edit, unless the repo hook already cov
   installClaude(root);
   assert.equal(edit(['--plugin']).status, 0);
   assert.equal(edit([]).status, 2);
+});
+
+test('the MCP server starts outside a git repo (the plugin runs it in every folder) and says why it cannot act', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tt-nogit-'));
+  const msgs = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_context', arguments: {} } },
+  ];
+  const r = spawnSync(process.execPath, [CLI, 'mcp'], { cwd: dir, input: msgs.map((m) => JSON.stringify(m)).join('\n') + '\n', encoding: 'utf8', timeout: 20_000, env: { ...process.env, TAGTEAM_ROOT: '' } });
+  const replies = r.stdout.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(replies.find((m) => m.id === 1).result.serverInfo.name, 'tagteam');
+  assert.match(replies.find((m) => m.id === 2).result.content[0].text, /is not inside one/);
 });

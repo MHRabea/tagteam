@@ -1,6 +1,6 @@
 {
   "name": "tagteam",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Git-verified handoffs between AI coding agents: the context survives compaction, new sessions and switching agents, and protected paths stay protected.",
   "author": { "name": "Mahmoud Rabea", "url": "https://mahmoudrabea96.com" },
   "homepage": "https://github.com/MHRabea/tagteam#readme",

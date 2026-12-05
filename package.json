@@ -9,11 +9,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MHRabea/tagteam.git"
+    "url": "git+https://github.com/MHRabea/tagteam-ai.git"
   },
-  "homepage": "https://github.com/MHRabea/tagteam#readme",
+  "homepage": "https://github.com/MHRabea/tagteam-ai#readme",
   "bugs": {
-    "url": "https://github.com/MHRabea/tagteam/issues"
+    "url": "https://github.com/MHRabea/tagteam-ai/issues"
   },
   "type": "module",
   "bin": {

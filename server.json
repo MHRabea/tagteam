@@ -4,9 +4,9 @@
   "title": "tagteam",
   "description": "Git-verified handoffs between AI coding agents: task, next step, constraints and drift warnings.",
   "version": "0.7.1",
-  "websiteUrl": "https://github.com/MHRabea/tagteam",
+  "websiteUrl": "https://github.com/MHRabea/tagteam-ai",
   "repository": {
-    "url": "https://github.com/MHRabea/tagteam",
+    "url": "https://github.com/MHRabea/tagteam-ai",
     "source": "github"
   },
   "packages": [

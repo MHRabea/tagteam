@@ -5,7 +5,7 @@ Thanks for helping. Issues, provider reports and pull requests are all welcome.
 ## Setup
 
 ```
-git clone https://github.com/MHRabea/tagteam
+git clone https://github.com/MHRabea/tagteam-ai
 cd tagteam
 npm ci
 npm test

@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# tagteam
+# tagteam (tagteam-ai)
 
 [English](README.md) · العربية
 
@@ -15,8 +15,8 @@
 | | |
 |---|---|
 | npm (أي نظام، Node 20 أو أحدث) | `npm i -g tagteam-ai` |
-| Homebrew (ماك ولينكس) | `brew tap MHRabea/tagteam https://github.com/MHRabea/tagteam` وبعدها `brew install tagteam` |
-| Scoop (ويندوز) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam` وبعدها `scoop install tagteam` |
+| Homebrew (ماك ولينكس) | `brew tap MHRabea/tagteam-ai https://github.com/MHRabea/tagteam-ai` وبعدها `brew install tagteam` |
+| Scoop (ويندوز) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam-ai` وبعدها `scoop install tagteam` |
 
 ## البداية السريعة
 

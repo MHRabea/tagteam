@@ -1,6 +1,6 @@
 # tagteam for VS Code
 
-Shows the state of your repo's [tagteam](https://github.com/MHRabea/tagteam) handoff in the status bar:
+Shows the state of your repo's [tagteam](https://github.com/MHRabea/tagteam-ai) handoff in the status bar:
 
 - `✓ tagteam: fresh (2h ago)` means the handoff matches the code.
 - `⚠ tagteam: stale` means commits or edits happened after the handoff. Hover to see what changed.

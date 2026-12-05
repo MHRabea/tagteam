@@ -46,7 +46,7 @@ const SAFE = [
   'Rename passwordField to passwordInput in LoginForm.tsx',
   'const sk = skip ? 1 : 0;',
   'commit 3f2a9c1e5b7d and branch feature/sk-123-login',
-  'https://github.com/MHRabea/tagteam/issues/12',
+  'https://github.com/MHRabea/tagteam-ai/issues/12',
   'If the session token expires, call refresh() again.',
 ];
 

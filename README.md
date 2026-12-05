@@ -1,12 +1,12 @@
-# tagteam
+# tagteam (tagteam-ai)
 
-[![npm](https://img.shields.io/npm/v/tagteam-ai)](https://www.npmjs.com/package/tagteam-ai) [![CI](https://github.com/MHRabea/tagteam/actions/workflows/ci.yml/badge.svg)](https://github.com/MHRabea/tagteam/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/MHRabea/tagteam?style=social)](https://github.com/MHRabea/tagteam) [![tagteam MCP server](https://glama.ai/mcp/servers/MHRabea/tagteam/badges/score.svg)](https://glama.ai/mcp/servers/MHRabea/tagteam)
+[![npm](https://img.shields.io/npm/v/tagteam-ai)](https://www.npmjs.com/package/tagteam-ai) [![CI](https://github.com/MHRabea/tagteam-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/MHRabea/tagteam-ai/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/MHRabea/tagteam-ai?style=social)](https://github.com/MHRabea/tagteam-ai) [![tagteam MCP server](https://glama.ai/mcp/servers/MHRabea/tagteam/badges/score.svg)](https://glama.ai/mcp/servers/MHRabea/tagteam)
 
 [العربية](README.ar.md) · English
 
 ### Your AI coding agent stopped mid-task. The next one continues from the exact next step.
 
-tagteam saves a Git-checked handoff for the next coding session. Use it after compaction, when switching agents, or to recover from an interrupted session.
+tagteam (`npm i -g tagteam-ai`) saves a Git-checked handoff for the next coding session. Use it after compaction, when switching agents, or to recover from an interrupted session.
 
 - **No re-explaining.** The next session gets the task, what's done, the ONE next step, test status and what was *not* checked yet.
 - **No stale plans.** The handoff is compared with git first: "2 new commits since the handoff, touching 3 files".
@@ -75,10 +75,10 @@ tagteam sessions --all
 Only use Claude Code? Install it as a plugin instead, from inside Claude Code (2.1.275 or later):
 
 ```
-/plugin install tagteam --marketplace MHRabea/tagteam
+/plugin install tagteam --marketplace MHRabea/tagteam-ai
 ```
 
-![tagteam live run: real Claude Code fixes step 1 and saves a handoff, real Codex continues with step 2, real Claude Code picks it back up from Codex's handoff and writes the tests; 5/5 pass and the protected gateway file is untouched](https://raw.githubusercontent.com/MHRabea/tagteam/main/docs/switch.gif)
+![tagteam live run: real Claude Code fixes step 1 and saves a handoff, real Codex continues with step 2, real Claude Code picks it back up from Codex's handoff and writes the tests; 5/5 pass and the protected gateway file is untouched](https://raw.githubusercontent.com/MHRabea/tagteam-ai/main/docs/switch.gif)
 
 <sub>A live run on one task: real Claude Code (2.1.330) → real Codex (0.172) → real Claude Code, through tagteam. The handoff, the agents' replies (excerpts, cut where marked …) and the command output are as they happened. An earlier demo with the summarizer writing the handoff after a usage limit: [docs/demo.gif](docs/demo.gif).</sub>
 
@@ -110,10 +110,10 @@ Your own keys and logins only: tagteam never shares, stores or switches subscrip
 | | |
 |---|---|
 | npm (any OS, Node 20+) | `npm i -g tagteam-ai` |
-| Homebrew (macOS, Linux) | `brew tap MHRabea/tagteam https://github.com/MHRabea/tagteam` then `brew install tagteam` |
-| Scoop (Windows) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam` then `scoop install tagteam` |
+| Homebrew (macOS, Linux) | `brew tap MHRabea/tagteam-ai https://github.com/MHRabea/tagteam-ai` then `brew install tagteam` |
+| Scoop (Windows) | `scoop bucket add tagteam https://github.com/MHRabea/tagteam-ai` then `scoop install tagteam` |
 
-| Claude Code plugin | `/plugin install tagteam --marketplace MHRabea/tagteam` in Claude Code, or `claude plugin marketplace add MHRabea/tagteam` then `claude plugin install tagteam@tagteam` in a terminal |
+| Claude Code plugin | `/plugin install tagteam --marketplace MHRabea/tagteam-ai` in Claude Code, or `claude plugin marketplace add MHRabea/tagteam-ai` then `claude plugin install tagteam@tagteam` in a terminal |
 
 Brew and Scoop install Node for you if it is missing.
 
@@ -191,7 +191,7 @@ tagteam constraint "Do not change the payment gateway interface" --paths "src/pa
 
 One rule, three layers:
 
-![A real Claude Code session: asked to add a retry to src/payments/gateway.js, its Write is blocked by tagteam's hook, and the agent stops and asks instead of working around it](https://raw.githubusercontent.com/MHRabea/tagteam/main/docs/guard.gif)
+![A real Claude Code session: asked to add a retry to src/payments/gateway.js, its Write is blocked by tagteam's hook, and the agent stops and asks instead of working around it](https://raw.githubusercontent.com/MHRabea/tagteam-ai/main/docs/guard.gif)
 
 <sub>Recorded from a real headless Claude Code session (2.1.330) with tagteam's hook; the agent's reply is quoted as written, with the proposed code cut.</sub>
 
@@ -224,7 +224,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.7.1
+      - uses: MHRabea/tagteam-ai@v0.7.1
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.
@@ -252,7 +252,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam@v0.7.1
+      - uses: MHRabea/tagteam-ai@v0.7.1
         with:
           comment: true
 ```

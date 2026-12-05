@@ -1,8 +1,8 @@
 // Write the Homebrew formula (Formula/tagteam.rb) and Scoop manifest (bucket/tagteam.json) for a published version.
 // Run after the npm release is live:  node scripts/packaging.mjs [version]
 // Users install with:
-//   brew tap MHRabea/tagteam https://github.com/MHRabea/tagteam && brew install tagteam
-//   scoop bucket add tagteam https://github.com/MHRabea/tagteam && scoop install tagteam
+//   brew tap MHRabea/tagteam-ai https://github.com/MHRabea/tagteam-ai && brew install tagteam
+//   scoop bucket add tagteam https://github.com/MHRabea/tagteam-ai && scoop install tagteam
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 

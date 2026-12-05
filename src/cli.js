@@ -55,6 +55,9 @@ Usage:
   tagteam show [id]                     Show a handoff (default: latest)
   tagteam constraint "<text>" [--paths "a/**,b"] [--shared] [--warn-only]
                                         --shared: save in .tagteam/constraints.json (commit it). --warn-only: never block edits
+  tagteam constraint list [--json]      Numbered rules: shared and local, and which files each one blocks
+  tagteam constraint edit <n> [--text "..."] [--paths "a/**"] [--no-paths] [--warn-only | --block]
+  tagteam constraint remove <n>         Delete rule n (numbers from constraint list)
   tagteam decision "<text>" [--why "..."]
   tagteam guard [on|off]                Block agent edits to protected paths (Claude Code hook; default on)
   tagteam verify [--yes] [--timeout s]  Re-run the handoff's test command and compare with what it claims (exit 2 on a false pass)
@@ -94,6 +97,9 @@ try {
       'add-dir': { type: 'string', multiple: true },
       shared: { type: 'boolean' },
       'warn-only': { type: 'boolean' },
+      'no-paths': { type: 'boolean' },
+      block: { type: 'boolean' },
+      text: { type: 'string' },
       yes: { type: 'boolean', short: 'y' },
       timeout: { type: 'string' },
       base: { type: 'string' },
@@ -158,6 +164,13 @@ function requireRoot(cwd = opt.repo ?? process.cwd()) {
 // --plugin: the hook comes from the Claude Code plugin. It does nothing when tagteam's own hooks already run here
 // (from `tagteam install claude` in the repo, or a session started by `tagteam run`, which sets TAGTEAM_ROOT).
 const pluginDefers = (root) => Boolean(opt.plugin && (process.env.TAGTEAM_ROOT || repoHasTagteamHooks(root)));
+
+// One line on what a rule does, for constraint list/edit.
+function describeRule(c) {
+  const where = c.shared ? 'shared (repo)' : 'local';
+  if (!c.paths?.length) return `${where} · reminder only, blocks nothing`;
+  return `${where} · ${c.enforce === 'warn' ? 'warns on' : 'BLOCKS agent edits to'}: ${c.paths.join(', ')}`;
+}
 
 const register = (root) => store.ensureProject(root, redact(remoteUrl(root)));
 
@@ -539,18 +552,67 @@ async function main() {
       return console.log(`${handoffReceipt(root, h)}\n\n${renderHandoff(h)}`);
     }
 
-    case 'constraint': {
+    case 'constraint':
+    case 'constraints': {
       const root = requireRoot();
-      if (!args[0]) throw new Error('Usage: tagteam constraint "<text>" [--paths "a/**,b"]');
-      register(root);
-      const paths = opt.paths?.split(',').map((p) => p.trim()).filter(Boolean);
-      const c = { text: redact(args[0]), ...(paths?.length ? { paths } : {}), ...(opt['warn-only'] ? { enforce: 'warn' } : {}) };
-      if (opt.shared) {
-        store.addSharedConstraint(root, c);
-        return console.log(`Shared constraint saved to ${store.sharedConstraintsFile(root)}. Commit it so teammates and CI (tagteam check) get it.`);
+      const sub = args[0];
+      const parsePaths = () => opt.paths?.split(',').map((p) => p.trim()).filter(Boolean);
+      const ruleNumber = () => {
+        const n = Number(args[1]);
+        if (!Number.isInteger(n) || n < 1) throw new Error(`Usage: tagteam constraint ${sub} <number>. See the numbers with: tagteam constraint list`);
+        return n;
+      };
+
+      if (sub === 'list' || (cmd === 'constraints' && !sub)) {
+        const rules = store.listRules(root);
+        if (!rules.length) return console.log('No rules saved. Add one with: tagteam constraint "<rule>" [--paths "src/x/**"]');
+        if (opt.json) return console.log(JSON.stringify(rules.map(({ at, ...c }) => c), null, 2));
+        for (const c of rules) console.log(`${String(c.n).padStart(3)}. ${c.text}\n     ${describeRule(c)}`);
+        return console.log('\nChange one: tagteam constraint edit <n> [--text "..."] [--paths "a/**"] [--no-paths] [--warn-only | --block]\nRemove one: tagteam constraint remove <n>');
       }
-      store.addConstraint(root, c);
-      return console.log('Constraint saved.');
+
+      if (sub === 'remove' || sub === 'rm') {
+        const { before, shared } = store.updateRule(root, ruleNumber(), () => null);
+        return console.log(`Removed: "${before.text}"${shared ? `\nIt was a shared rule: commit ${store.sharedConstraintsFile(root)}.` : ''}`);
+      }
+
+      if (sub === 'edit') {
+        const n = ruleNumber();
+        const paths = parsePaths();
+        if (opt.paths !== undefined && opt['no-paths']) throw new Error('Use --paths or --no-paths, not both.');
+        if (opt['warn-only'] && opt.block) throw new Error('Use --warn-only or --block, not both.');
+        if (opt.text === undefined && opt.paths === undefined && !opt['no-paths'] && !opt['warn-only'] && !opt.block) {
+          throw new Error('Nothing to change. Pass --text, --paths, --no-paths, --warn-only or --block.');
+        }
+        const { after, shared } = store.updateRule(root, n, (c) => {
+          const next = { ...c };
+          if (opt.text !== undefined) {
+            if (!opt.text.trim()) throw new Error('--text cannot be empty. To delete the rule use: tagteam constraint remove ' + n);
+            next.text = redact(opt.text);
+          }
+          if (opt['no-paths']) delete next.paths;
+          else if (opt.paths !== undefined) {
+            if (paths.length) next.paths = paths;
+            else delete next.paths;
+          }
+          if (opt['warn-only']) next.enforce = 'warn';
+          if (opt.block) delete next.enforce;
+          return next;
+        });
+        return console.log(`Rule ${n} is now: "${after.text}"\n     ${describeRule(after)}${shared ? `\nShared rule: commit ${store.sharedConstraintsFile(root)}.` : ''}`);
+      }
+
+      if (!sub) throw new Error('Usage: tagteam constraint "<text>" [--paths "a/**,b"] | list | edit <n> | remove <n>');
+      register(root);
+      const paths = parsePaths();
+      const c = { text: redact(sub), ...(paths?.length ? { paths } : {}), ...(opt['warn-only'] ? { enforce: 'warn' } : {}) };
+      if (opt.shared) store.addSharedConstraint(root, c);
+      else store.addConstraint(root, c);
+      console.log(opt.shared ? `Shared constraint saved to ${store.sharedConstraintsFile(root)}. Commit it so teammates and CI (tagteam check) get it.` : 'Constraint saved.');
+      if (c.paths && c.enforce !== 'warn') {
+        console.log(`Agents are now blocked from editing ${c.paths.join(', ')}. If the rule is about what goes into those files rather than keeping agents out of them, drop the paths: tagteam constraint list, then tagteam constraint edit <n> --no-paths`);
+      }
+      return;
     }
 
     case 'decision': {

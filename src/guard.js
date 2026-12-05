@@ -125,7 +125,8 @@ export function shellDenyMessage(file, rule) {
   ].join(' ');
 }
 
-const ASK ='If the change is really needed, stop and ask the user: only they can lift a rule, from their own terminal.';
+const ASK =
+  'If the change is really needed, stop and ask the user: only they can lift a rule, from their own terminal. Tell them the commands: `tagteam constraint list` shows the rules with numbers; `tagteam constraint edit <n> --no-paths` keeps the rule as a reminder but stops it blocking files; `tagteam constraint remove <n>` deletes it.';
 
 export function denyMessage(file, rule) {
   return [

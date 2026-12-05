@@ -74,7 +74,7 @@ export async function startMcp(cwd) {
     'add_constraint',
     {
       description:
-        'Record a rule from the user that must never be broken. paths: globs of files the rule protects (guardrail warnings fire when they change). shared: true only when the user asks for a team-wide rule; it is written to .tagteam/constraints.json in the repo, where teammates and CI (tagteam check) see it.',
+        'Record a rule from the user that must never be broken. paths: only for rules that keep agents OUT of those files ("do not touch the payment gateway"): the guard then blocks every agent edit to them, including yours. Leave paths out for rules about what to write or how to work ("no secrets in handoffs"), even when they mention files. shared: true only when the user asks for a team-wide rule; it is written to .tagteam/constraints.json in the repo, where teammates and CI (tagteam check) see it.',
       inputSchema: { text: z.string(), paths: z.array(z.string()).optional(), shared: z.boolean().optional() },
     },
     repo(async ({ shared, ...c }) => {
@@ -83,7 +83,9 @@ export async function startMcp(cwd) {
         return text('Shared constraint saved to .tagteam/constraints.json. Commit that file so teammates and CI get it.');
       }
       store.addConstraint(root, redactDeep(c));
-      return text('Constraint saved.');
+      return text(c.paths?.length
+        ? `Constraint saved. Agent edits to ${c.paths.join(', ')} are now blocked, yours included. If this rule is about content rather than keeping agents out of those files, tell the user to run: tagteam constraint list, then tagteam constraint edit <n> --no-paths`
+        : 'Constraint saved.');
     }),
   );
 

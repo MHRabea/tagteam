@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.2 (2026-12-05)
+
+- **Change and remove rules.** `tagteam constraint list` numbers every rule, shared and local, and says which
+  files each one blocks. `tagteam constraint edit <n>` changes the text, paths or enforcement (`--no-paths` keeps a
+  rule as a reminder and stops it blocking files), and `tagteam constraint remove <n>` deletes one. Before this a
+  rule could only be added, so a wrong one meant editing JSON by hand.
+- **Rules that block files say so.** Adding a rule with paths now prints which files agents can no longer edit,
+  and the MCP tool tells agents to leave paths off rules about content. An agent had protected its own
+  `HANDOFF.md` and `docs/**` with a "no secrets in handoffs" rule and then could not update them.
+- When the guard blocks an edit, its message now gives the agent the exact commands to pass on to the user.
+
 ## 0.7.1 (2026-12-03)
 
 - **Rules no longer pile up.** Agents restate the project's rules in their own words each time they save a

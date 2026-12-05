@@ -122,6 +122,31 @@ export function allConstraints(root) {
   return [...shared, ...dedupeRules(readConstraints(root)).filter((c) => !shared.some((x) => compareRule(x, c) === 'same'))];
 }
 
+// Every saved rule as the user manages it: shared (repo) rules first, then local ones, numbered from 1.
+// Unlike allConstraints this keeps duplicates, so each number maps to one entry in one file.
+export function listRules(root) {
+  const shared = readSharedConstraints(root).map((c, i) => ({ ...c, shared: true, n: 0, at: i }));
+  const local = readConstraints(root).map((c, i) => ({ ...c, shared: false, n: 0, at: i }));
+  return [...shared, ...local].map((c, i) => ({ ...c, n: i + 1 }));
+}
+
+// Change or remove rule number n (as listRules numbers it). fn gets the rule without its listing fields
+// and returns the new rule, or null to remove it. Returns { before, after } with after null on removal.
+export function updateRule(root, n, fn) {
+  return withLock(root, () => {
+    const rule = listRules(root).find((c) => c.n === n);
+    if (!rule) throw new Error(`No rule ${n}. See the numbers with: tagteam constraint list`);
+    const { shared, n: _n, at, ...before } = rule;
+    const after = fn(before);
+    const f = shared ? sharedConstraintsFile(root) : file(root, 'constraints.json');
+    const list = shared ? readSharedConstraints(root) : readConstraints(root);
+    if (after) list[at] = after;
+    else list.splice(at, 1);
+    writeJson(f, list);
+    return { before, after, shared };
+  });
+}
+
 // Collapse duplicate local rules already saved. Returns how many were removed.
 export function dedupeConstraints(root) {
   return withLock(root, () => {

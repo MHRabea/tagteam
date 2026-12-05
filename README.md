@@ -189,6 +189,14 @@ Every handoff records the branch, HEAD and dirty files. When the next session st
 tagteam constraint "Do not change the payment gateway interface" --paths "src/payments/gateway.*"
 ```
 
+Only add `--paths` when agents must stay out of those files: every agent edit to them is blocked. A rule about what to write ("no secrets in handoffs") needs no paths. To see or fix rules:
+
+```powershell
+tagteam constraint list                 # numbered, with what each one blocks
+tagteam constraint edit 3 --no-paths    # keep the rule, stop it blocking files
+tagteam constraint remove 3
+```
+
 One rule, three layers:
 
 ![A real Claude Code session: asked to add a retry to src/payments/gateway.js, its Write is blocked by tagteam's hook, and the agent stops and asks instead of working around it](https://raw.githubusercontent.com/MHRabea/tagteam-ai/main/docs/guard.gif)
@@ -224,7 +232,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam-ai@v0.7.1
+      - uses: MHRabea/tagteam-ai@v0.7.2
 ```
 
 The same rule your AI agent was told about at session start is the one your CI checks, so an agent (or a person) can't quietly change a file you protected.
@@ -252,7 +260,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: MHRabea/tagteam-ai@v0.7.1
+      - uses: MHRabea/tagteam-ai@v0.7.2
         with:
           comment: true
 ```
@@ -369,7 +377,7 @@ tagteam profile add other  --agent custom --command "my-agent --prompt-file {con
 | `tagteam doctor` | Check node, git, agents, keys and the repo (exit 1 on problems) |
 | `tagteam resume` | Print the context pack |
 | `tagteam log` / `tagteam show [id]` | Handoff history |
-| `tagteam constraint` / `tagteam decision` | Add a rule (`--shared`: for the whole team, in the repo) or record a decision |
+| `tagteam constraint` / `tagteam decision` | Add a rule (`--shared`: for the whole team, in the repo) or record a decision. `constraint list`, `edit <n>` and `remove <n>` manage saved rules |
 | `tagteam setup [--agent a,b] [--dry-run]` | Register the repo and wire every agent found on this machine (or the ones named) |
 | `tagteam install <agent>` | Per-repo wiring: `claude`, `gemini`, `antigravity`, `codex`, `opencode`, `cursor`, `cline`, `aider` |
 | `tagteam share [on\|off]` | Team mode: write handoffs to `.tagteam/handoff.json` for teammates |
